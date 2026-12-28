@@ -1,3 +1,6 @@
+import {kit as riders} from './render/people.js';
+import {kit as crowd} from './render/folk.js';
+import {preloadSound} from './recordings.js';
 import { workshop } from './ui/workshop.js';
 import { route } from './story/endless.js';
 import { BIKES } from './sim/bikes.js';
@@ -179,13 +182,35 @@ window.addEventListener('keydown', (event) => {
   closeCam = !closeCam;
   view.closeCam = closeCam;
 });
+async function stage(n,label){
+  const boot=document.getElementById('boot');
+  boot.querySelector('#step').textContent=label;
+  boot.querySelector('#stage').textContent=n+' / 5';
+  boot.querySelector('i').style.transform='scaleX('+((n-1)/5)+')';
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+}
+async function finishBoot(){
+  await stage(5,'Preparing graphics');
+  await ready();
+  view.update(0.016,0.016);
+  fade.classList.remove('on');
+  const boot=document.getElementById('boot');
+  boot.querySelector('i').style.transform='scaleX(1)';
+  boot.querySelector('#step').textContent='Ready';
+  boot.style.pointerEvents='none';
+  boot.animate([{opacity:1},{opacity:0}],{duration:260}).finished.then(()=>boot.remove());
+}
 async function main() {
-  requestAnimationFrame(frame); const only = q.get('chapter'); if (only !== null) { save.store = null; fade.textContent = 'Warming the engine'; await wait(30); load(CHAPTERS[+only]); await ready(); fade.classList.remove('on'); for (;;) await run(CHAPTERS[+only], 0); }
+  preloadSound(save.data.bike);
+  await stage(2,'Preparing riders');riders();
+  await stage(3,'Gathering spectators');crowd();
+  await stage(4,'Building the route');
+  requestAnimationFrame(frame); const only = q.get('chapter'); if (only !== null) { save.store = null; load(CHAPTERS[+only]); await finishBoot(); for (;;) await run(CHAPTERS[+only], 0); }
   for (;;) {
-    load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { fade.textContent = 'Warming the engine'; await wait(30); await ready(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = await pages.title(save); audio.wake(); audio.music('menu');
+    load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { await finishBoot(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = await pages.title(save); audio.wake(); audio.music('menu');
     if (c === 'endless') { await endless(); continue; }
     if (c === 'new') { if (await pages.sure() !== 'yes') continue; save.reset(); } if (c === 'free') { await black(() => {}, 'Quick race'); await free(); continue; } if (c === 'play' && save.data.chapter === 0) await play(0);
     await garage(c==='garage'?'Bikes':'Campaign');
   }
 }
-window.__bike = { post,  get race() { return race; }, get view() { return view; }, get state() { return state; }, get level() { return level; }, renderer, save }; main();
+window.__bike = { post,  get race() { return race; }, get view() { return view; }, get state() { return state; }, get level() { return level; }, renderer, save }; main().catch(error=>{window.bootError();console.error(error);});

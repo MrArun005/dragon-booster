@@ -1,32 +1,52 @@
 // Bundle 24 kHz mono PCM with the game, including the offline build.
 // Clip credits and the source recordings are listed in public/recordings.md.
-const wav = import.meta.glob('./samples/*.wav', {eager:true, query:'?inline', import:'default'});
+const wav = import.meta.glob('./samples/*.wav', {eager:true, query:'?url', import:'default'});
+
+const clips=new Map();
+function fetchClip(key){
+  if(!clips.has(key)){
+    const request=fetch(wav['./samples/'+key+'.wav']).then(res=>{
+      if(!res.ok)throw Error('Missing '+key);
+      return res.arrayBuffer();
+    }).catch(()=>{clips.delete(key);return null;});
+    clips.set(key,request);
+  }
+  return clips.get(key);
+}
+export function preloadSound(bike){
+  for(const key of [bike,'stands','impact'])fetchClip(key);
+}
 
 export class Recordings {
   constructor(x) {
     this.x=x;
     this.buffers=new Map();
   }
-  play(key,bus,loop=true,level=0,rate=1){
-    const x=this.x;
+  async buffer(key){
+    const bytes=await fetchClip(key);
+    if(!bytes)return null;
     if(!this.buffers.has(key)){
-      const bytes=atob(wav['./samples/'+key+'.wav'].split(',')[1]);
-      const start=bytes.indexOf('data',36)+8;
-      const buffer=x.createBuffer(1,(bytes.length-start)/2,24000);
-      const pcm=buffer.getChannelData(0);
-      for(let j=0,i=start;j<pcm.length;j++,i+=2){
-        const sample=bytes.charCodeAt(i)+256*bytes.charCodeAt(i+1);
-        pcm[j]=(sample>=32768?sample-65536:sample)/32768;
-      }
-      this.buffers.set(key,buffer);
+      this.buffers.set(key,this.x.decodeAudioData(bytes.slice(0)).catch(()=>null));
     }
-    const source=x.createBufferSource(), volume=x.createGain();
-    source.buffer=this.buffers.get(key);source.loop=loop;source.playbackRate.value=rate;
+    return this.buffers.get(key);
+  }
+  play(key,bus,loop=true,level=0,rate=1){
+    const x=this.x, source=x.createBufferSource(), volume=x.createGain();
+    const clean=()=>{source.disconnect();volume.disconnect();};
+    let stopped=false, started=false;
+    source.loop=loop;source.playbackRate.value=rate;
     volume.gain.value=level;
     source.connect(volume).connect(bus);
-    source.onended=()=>{source.disconnect();volume.disconnect();};
-    source.start();
-    return {source,gain:volume.gain};
+    source.onended=clean;
+    const requested=x.currentTime;
+    this.buffer(key).then(buffer=>{
+      if(stopped||!buffer||(!loop && x.currentTime-requested>.3))return clean();
+      source.buffer=buffer;source.start();started=true;
+    });
+    return {source,gain:volume.gain,stop(at){
+      stopped=true;
+      if(started)source.stop(at);else clean();
+    }};
   }
 }
 

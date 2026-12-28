@@ -8,6 +8,35 @@
 <meta name="claude:search" content="Dragon Booster is a 3D motorbike racing and brawling game with a story in twenty-four chapters. Race down Ocean Drive in Miami and on coast, desert, mountain and night city roads, punch and kick rivals off their bikes, buy bikes and parts. Plays on a phone with thumb controls, or on a computer with keys or a gamepad. Street racer, combat racing, arcade game.">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#17110d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ffb000'/%3E%3Cg fill='none' stroke='%2317110d' stroke-width='3'%3E%3Ccircle cx='8' cy='21' r='5'/%3E%3Ccircle cx='24' cy='21' r='5'/%3E%3Cpath d='M8 21l6-9h7l3 9'/%3E%3C/g%3E%3C/svg%3E">
-</head>
-<body><canvas id="gl"></canvas><div id="fade" class="on">Dragon Booster</div><script type="module" src="/src/main.js"></script></body>
+<style>
+#boot{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 120%,#723421 0,transparent 60%),linear-gradient(155deg,#231d21,#100e11 66%);color:#fff3dc;font:700 13px system-ui}
+#boot section{width:min(76vw,420px)}
+#boot b{display:block;font:italic 1000 min(12vw,15vh,70px)/.87 system-ui;letter-spacing:-.065em;transform:skew(-5deg)}
+#boot em{color:#ffb000}
+#boot header,#boot footer{display:flex;justify-content:space-between;align-items:center;letter-spacing:.12em;text-transform:uppercase;font-size:clamp(10px,2.5vw,12px)}
+#boot header{color:#ffbe36;margin-bottom:3vh}
+#boot .rail{margin:5vh 0 14px;background:#ffffff21;transform:skew(-20deg);height:9px;overflow:hidden}
+#boot i{display:block;background:linear-gradient(90deg,#ff573d,#ffbd27);width:100%;height:100%;transform-origin:left;transform:scaleX(.06);transition:transform .2s}
+#boot i:after{content:'';display:block;height:100%;background:linear-gradient(90deg,transparent,#fff9,transparent);animation:sweep 1s linear infinite}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+#boot small{display:block;color:#d5c4b9;margin-top:4vh;font:500 14px system-ui}
+#boot button{margin-top:12px;padding:10px;background:#ffb000;border:none;color:black;font:bold 15px system-ui}
+@media(prefers-reduced-motion:reduce){#boot i:after{animation:none}}
+</style></head>
+<body><div id="boot" role="status"><section>
+<header>Open Road Relay <span>///</span></header>
+<b>DRAGON<br><em>BOOSTER</em></b>
+<div class="rail"><i></i></div>
+<footer><span id="step">Loading game</span><span id="stage">1 / 5</span></footer>
+<small>Hold boost on a straight to make the most of it.</small>
+<button hidden onclick="location.reload()">Retry</button></section></div>
+<script>
+window.bootError=function(){
+ const boot=document.getElementById('boot');if(!boot)return;
+ boot.querySelector('#step').textContent='Could not start';
+ boot.querySelector('small').textContent='Check your connection and try a browser with WebGL 2 enabled.';
+ boot.querySelector('button').hidden=false;
+};
+addEventListener('error',e=>{if(e.message||e.target.tagName==='SCRIPT')bootError()},true);
+</script><canvas id="gl"></canvas><div id="fade" class="on">Dragon Booster</div><script type="module" src="/src/main.js"></script></body>
 </html>

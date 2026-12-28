@@ -69,7 +69,7 @@ export class Motor {
       const id=r.bike.id;
       if(this.sample){
         this.sample.gain.setTargetAtTime(0,t,.013);
-        this.sample.source.stop(t+.09);
+        this.sample.stop(t+.09);
       }
       this.sample=this.recordings.play(MOTORS[id]?id:'bolt',this.out);
       if(!this.waves.has(id))this.waves.set(id,this.x.createPeriodicWave(...pressureWave((MOTORS[id]??MOTORS.bolt)[0])));
