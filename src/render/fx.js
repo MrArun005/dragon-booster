@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Dust, sparks and lamps: soft dots in one draw each. */
-const dot = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), G = g.createRadialGradient(32, 32, 0, 32, 32, 32); G.addColorStop(0, 'rgba(255,255,255,1)'); G.addColorStop(0.35, 'rgba(255,255,255,.5)'); G.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = G; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
+let DOT = null; const dot = () => { if (DOT) return DOT; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), G = g.createRadialGradient(32, 32, 0, 32, 32, 32); G.addColorStop(0, 'rgba(255,255,255,1)'); G.addColorStop(0.35, 'rgba(255,255,255,.5)'); G.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = G; g.fillRect(0, 0, 64, 64); return DOT = new THREE.CanvasTexture(c); };
 const VS = 'attribute float size; attribute vec4 tint; varying vec4 c; uniform float scale; void main(){ c = tint; vec4 p = modelViewMatrix * vec4(position, 1.); gl_PointSize = min(size * scale / max(.5, -p.z), 420.); gl_Position = projectionMatrix * p; }';
 const FS = 'uniform sampler2D map; varying vec4 c; void main(){ gl_FragColor = c * texture2D(map, gl_PointCoord); if (gl_FragColor.a < .004) discard;\n#include <colorspace_fragment>\n}';
 export class Dots {

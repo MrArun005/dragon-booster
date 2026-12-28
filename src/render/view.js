@@ -107,6 +107,6 @@ export class View {
     const talk = this.mode === 'talk', cine = talk || this.mode === 'intro' && this.shotN < 2 || this.wasShot || p.doneT !== null, jump = this.jump || this.last !== this.mode || this.cam.position.distanceTo(this.old) > 9; this.jump = false; this.last = this.mode; this.old.copy(this.cam.position);
     if (this.post) this.post.render(this.scene, this.cam, { real, theme: this.theme, sunDir: this.world.sunDir, sky: this.world.cube.texture, rush: p.rushing && p.state === 'ride' && !talk, focus: Math.max(1.2, this.cam.position.distanceTo(this.camL)), open: cine ? (talk ? 3.4 : 2.6) : 0, cut: jump }); else this.r.render(this.scene, this.cam);
   }
-  dispose() { this.world.dispose(); this.env.dispose(); this.scene.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); }); this.crew.dispose(); }
+  dispose() { this.beam?.material.map.dispose(); this.world.dispose(); this.env.dispose(); this.scene.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); }); this.crew.dispose(); }
 }
 const J_HL = 7, J_HR = 8, size = new THREE.Vector2();
