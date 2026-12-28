@@ -1,3 +1,4 @@
+import { fanGates, FAN_SPEED } from './fun.js';
 import { clamp, damp, rng } from '../core/math.js';
 import { HALF, LANES, START } from './track.js';
 import { think } from './ai.js';
@@ -30,6 +31,7 @@ export class Race {
   /** `goal`: see goalNow(). `cops`: how far into the race (0..1) each one joins. */
   constructor({ track, player, rivals = [], traffic = 16, cows = false, cops = [], goal = { place: 3 }, seed = 1, cop = null, ramps = 0, items = false }) {
     Object.assign(this, { track, goal, traffic, cows, copSpec: cop }); this.rand = rng(seed * 101 + 7); this.time = -3; this.events = []; this.over = null; this.bust = 0; this.far = 0; this.air = 0;
+    this.gates = fanGates(track); this.nextGate = 0;
     const lay = rng(seed * 57 + 3); this.ramps = ramps ? layRamps(track, lay, ramps) : []; this.items = items ? layItems(track, lay, this.ramps, goal.grab) : []; this.combo = { n: 0, pts: 0, t: 0 }; this.style = this.loot = this.parcels = 0; this.nextOut = goal.last ? goal.last + 8 : 0;
     this.player = player; this.riders = [...rivals, player]; this.cops = cops.map((at) => ({ at, done: false })); this.cars = [];
     this.riders.forEach((r, i) => { r.s = START - Math.floor(i / 2) * GRID - (i % 2) * 1.2; r.d = i % 2 ? 1.9 : -1.9; r.mind.like = r.mind.line = -5 + this.rand() * 9; });
@@ -215,6 +217,14 @@ export class Race {
       if (r.state === 'ride') { if (r.ctl.kick) this.strike(r, 'kick'); else if (r.ctl.punch) this.strike(r, 'punch'); this.#ride(r, dt); this.#fight(r, dt); if (this.running && (r.human || this.time - r.lastHitT > HELP.sore)) r.hp = Math.min(r.max, r.hp + (r.human ? 1.6 : 1) * dt); this.#touch(r); } else this.#down(r, dt);
       if (r.doneT === null && r.s >= this.track.finish && r.state === 'ride') { r.doneT = this.time; this.say('finish', { r }); }
       if (r.s > this.track.total - 60) r.s = this.track.total - 60;
+    }
+    const rider = this.player;
+    if (!this.over && rider.s >= this.gates[this.nextGate]) {
+      this.nextGate++;
+      if (rider.state==='ride' && Math.abs(rider.d)<=HALF && rider.v*3.6>=FAN_SPEED) {
+        this.#earn(rider,18);
+        this.say('fans',{r:rider});
+      }
     }
     this.#bump(); this.#police(dt); this.rank(); this.#pick(); if (this.combo.n && (this.combo.t -= dt) <= 0) this.#bank(); this.#last(); this.#judge(dt);
   }

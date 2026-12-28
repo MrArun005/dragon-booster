@@ -1,3 +1,4 @@
+import { face as humanFace, HAIR } from './folk.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { brick, carve, cl, disc, egg, join, limb, ln, skin, ss, stack } from './sculpt.js';
@@ -19,8 +20,11 @@ const ARMR = [0.074, 0.066, 0.064, 0.058, 0.053], FORER = [0.055, 0.056, 0.052, 
 const armD = (x, y, z) => join(limb(x, y, z, S, E, ARMR), limb(x, y, z, E, W, FORER), 0.03), legD = (x, y, z) => join(limb(x, y, z, H, K, THIGHR), limb(x, y, z, K, F, SHINR), 0.035);
 function body(x, y, z) {
   x = Math.abs(x); let t = TORSO(x, z, y); t = join(t, egg(x, y, z, 0.085, 0.36, -0.095, 0.085, 0.075, 0.045), 0.06); t = join(t, egg(x, y, z, 0.1, 0.4, 0.09, 0.085, 0.1, 0.04), 0.06); t = join(t, egg(x, y, z, 0.13, 0.52, 0.015, 0.1, 0.05, 0.06), 0.06); t = join(t, egg(x, y, z, 0.075, -0.05, 0.075, 0.09, 0.1, 0.08), 0.06);
+  // Raised aero protector tapering into the spine and a padded shoulder yoke.
+  t = join(t, egg(x, y, z, 0, 0.39, 0.105, 0.096, 0.155, 0.081), 0.027);
+  t = join(t, egg(x, y, z, 0.161, 0.478, 0.02, 0.104, 0.079, 0.108), 0.034);
   const hem = 0.011 * ss(0.012, 0.022, y); t -= hem; t -= 0.007 * (1 - ss(0.02, 0.035, Math.abs(y - 0.585)));        // the jacket stands off the belt; a collar
-  let a = armD(x, y, z); a = join(a, egg(x, y, z, S[0] + 0.035, S[1] + 0.005, S[2] - 0.01, 0.07, 0.066, 0.075), 0.03); a = join(a, egg(x, y, z, E[0] + 0.012, E[1] - 0.012, E[2] + 0.022, 0.05, 0.06, 0.045), 0.025);
+  let a = armD(x, y, z); a = join(a, egg(x, y, z, S[0] + 0.035, S[1] + 0.005, S[2] - 0.01, 0.079, 0.075, 0.085), 0.03); a = join(a, egg(x, y, z, E[0] + 0.012, E[1] - 0.012, E[2] + 0.022, 0.05, 0.06, 0.045), 0.025);
   let l = legD(x, y, z); l = join(l, egg(x, y, z, K[0] + 0.002, K[1] + 0.012, K[2] - 0.028, 0.058, 0.078, 0.052), 0.022); l = join(l, egg(x, y, z, K[0], K[1] - 0.13, K[2] + 0.034, 0.052, 0.1, 0.048), 0.04);
   const down = (K[1] - y) / 0.44; l -= 0.009 * ss(0.52, 0.55, down); return join(join(t, a, 0.055), l, 0.05);
 }
@@ -45,17 +49,65 @@ const shellOut = (x, y, z) => { x = Math.abs(x); let d = egg(x, y, z, 0, 0.035, 
 const eye = (x, y, z) => brick(x, y - 0.012 + Math.abs(x) * 0.1, z, 0, 0.03, -0.15, 0.116, 0.047, 0.135, 0.035);
 function fullShell(x, y, z) {
   let d = shellOut(x, y, z); d = join(d, brick(x, y, z, 0, 0.125, 0.1, 0.05, 0.012, 0.06, 0.012), 0.03); 
+  // Chin guard, side pivots and the lip above the visor.
+  d = join(d, brick(x, y, z, 0, -0.067, -0.109, 0.084, 0.046, 0.065, 0.039), 0.024);
+  d = join(d, egg(Math.abs(x), y, z, 0.125, 0.03, -0.012, 0.011, 0.024, 0.024), 0.005);
+  d = join(d, egg(x, y, z, 0, 0.091, -0.091, 0.105, 0.014, 0.059), 0.009);
   d = carve(d, egg(x, y, z, 0, -0.15, 0.01, 0.085, 0.09, 0.1), 0.02); return Math.max(d, -0.128 - y);
 }
 export const helmet = (h) => kind(skin(fullShell, [-0.16, -0.15, -0.19, 0.16, 0.2, 0.2], h), 1);
 /** An open helmet, goggles, and the face in it. `beard` for those who have one. */
-export function openHelmet(h, beard) {
+export function openHelmet(h, beard, visible = false, slim = false) {
   const face = (x, y, z) => { x = Math.abs(x); let d = egg(x, y, z, 0, 0.01, 0.0, 0.082, 0.115, 0.1); d = join(d, egg(x, y, z, 0, -0.062, -0.05, 0.05, 0.045, 0.05), 0.045); d = join(d, egg(x, y, z, 0.045, -0.018, -0.062, 0.028, 0.024, 0.03), 0.03); d = join(d, limb(x, y, z, [0, 0.03, -0.092], [0, -0.014, -0.122], [0.011, 0.013, 0.017]), 0.014); d = join(d, egg(x, y, z, 0.011, -0.018, -0.108, 0.009, 0.008, 0.011), 0.008); d = join(d, egg(x, y, z, 0, -0.044, -0.096, 0.026, 0.0065, 0.012), 0.01); d = join(d, egg(x, y, z, 0, -0.055, -0.094, 0.021, 0.0065, 0.012), 0.008); return join(d, limb(x, y, z, [0, -0.06, 0.02], [0, -0.15, 0.03], 0.052), 0.03); };
   const shell = (x, y, z) => { let d = egg(x, y, z, 0, 0.04, 0.014, 0.124, 0.138, 0.15); d = join(d, egg(Math.abs(x), y, z, 0.07, -0.02, 0.04, 0.054, 0.08, 0.08), 0.05); d = carve(d, brick(x, y, z, 0, -0.05, -0.12, 0.2, 0.107, 0.115, 0.05), 0.012); d = carve(d, egg(x, y, z, 0, -0.03, 0, 0.099, 0.15, 0.115), 0.01); return join(d, stackPeak(x, y, z), 0.012); };
   const stackPeak = (x, y, z) => brick(x, y + (z + 0.13) * -0.25 + x * x * 1.6, z, 0, 0.078, -0.155, 0.085, 0.005, 0.05, 0.005);
   const strap = (x, y, z) => Math.max(Math.abs(egg(x, y, z, 0, 0.04, 0.012, 0.128, 0.143, 0.155)) - 0.004, Math.abs(y - 0.034) - 0.014, -z - 0.04), frame = (x, y, z) => { const a = Math.abs(x); let d = egg(a, y, z, 0.037, 0.027, -0.092, 0.043, 0.032, 0.03); d = join(d, brick(a, y, z, 0.06, 0.03, -0.055, 0.03, 0.014, 0.035, 0.01), 0.015); return d; };
+  if (visible) {
+    const head = humanFace(h * .51, slim).translate(0, -1.628, -.009);
+    head.deleteAttribute('rig');
+    const lid = skin(shell, [-.16,-.14,-.24,.16,.20,.19], h);
+    const liner = skin((x,y,z) => {
+      const a = Math.abs(x);
+      const ear = egg(a,y,z,.086,-.012,.008,.022,.067,.06);
+      const strap = limb(a,y,z,[.083,-.032,-.014],[.046,-.107,-.05],.009);
+      return join(ear,join(strap,limb(a,y,z,[.046,-.107,-.05],[0,-.11,-.053],.009),.01),.012);
+    },[-.13,-.14,-.09,.13,.09,.09],h*.8);
+    return mergeGeometries([kind(head,8),kind(lid,0),kind(liner,4)]);
+  }
   const L = [kind(skin(face, [-0.12, -0.17, -0.15, 0.12, 0.14, 0.12], h * 0.72), 2), kind(skin(shell, [-0.16, -0.14, -0.24, 0.16, 0.2, 0.19], h), 0), kind(skin((x, y, z) => join(strap(x, y, z), frame(x, y, z), 0.01), [-0.15, -0.02, -0.14, 0.15, 0.08, 0.18], h * 0.8), 4), kind(skin((x, y, z) => egg(Math.abs(x), y, z, 0.036, 0.027, -0.104, 0.034, 0.023, 0.024), [-0.09, -0.01, -0.14, 0.09, 0.07, -0.06], h * 0.7), 5)];
   if (beard) L.push(kind(skin((x, y, z) => { x = Math.abs(x); let d = egg(x, y, z, 0, -0.082, -0.055, 0.066, 0.056, 0.06) + 0.004 * Math.sin(x * 190) * Math.sin(y * 150 + z * 90); d = join(d, egg(x, y, z, 0.058, -0.04, -0.03, 0.03, 0.05, 0.045), 0.025); d = join(d, limb(x, y, z, [0, -0.031, -0.112], [0.042, -0.046, -0.088], [0.0105, 0.012, 0.007]), 0.008); return carve(d, egg(x, y, z, 0, -0.05, -0.112, 0.022, 0.01, 0.022), 0.006); }, [-0.11, -0.16, -0.14, 0.11, 0.02, 0.03], h * 0.7), 3)); return mergeGeometries(L);
+}
+// Unhelmeted speakers share the same face rig as the racers.
+export function speakerHead(style) {
+  const [cut, bounds] = HAIR[style==="tank"?"short":style];
+  const head=humanFace(.0036,style==='long').translate(0,-1.628,-.009);
+  head.deleteAttribute('rig');
+  // Adjust the jaw, cheekbones and nose independently of the eye line.
+  const pos=head.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    const jaw=ss(.018,.085,-y), cheek=Math.exp(-(((Math.abs(x)-.045)/.021)**2+((y+.012)/.023)**2));
+    const bridge=Math.exp(-((x/.014)**2+((y+.012)/.037)**2));
+    pos.setXYZ(i,x*(1+jaw*(style==='long'?-.095:style==='cap' ? .09:.035)),y-.004*jaw,
+      z-ss(.035,.083,-z)*(.004*cheek+bridge*(style==='quiff' ? .005:.002)));
+  }
+  head.computeVertexNormals();
+  if(style==='tank')head.scale(1.14,1.025,1);
+  const locks=skin(cut,bounds,.007).translate(0,-1.628,-.009);
+  if(style==='tank')locks.scale(1.14,1.025,1);
+  const pieces=[kind(head,8),kind(locks,style==='cap'?0:3)];
+  if(style==='cap'||style==='tank'){
+    const beard=skin((x,y,z)=>{
+      x=Math.abs(x);
+      let d=egg(x,y,z,0,-.082,-.06,.054,.04,.055);
+      d=join(d,limb(x,y,z,[.066,-.013,-.04],[.039,-.08,-.062],[.012,.026]),.022);
+      d=join(d,limb(x,y,z,[.002,-.04,-.107],[.036,-.055,-.089],[.008,.011]),.01);
+      return carve(d,egg(x,y,z,0,-.052,-.11,.023,.013,.023),.006)+.0016*Math.sin(x*355+z*156);
+    },[-.105,-.15,-.15,.105,.015,.005],.0045);
+    if(style==='tank') beard.scale(1.15,1.07,1.035);
+    pieces.push(kind(beard,3));
+  }
+  return mergeGeometries(pieces);
 }
 /** Hair out of the back of a helmet, down the neck. */
 export const hair = (h) => kind(skin((x, y, z) => { let d = limb(x, y, z, [0, -0.09, 0.08], [0, -0.3, 0.17], [0.045, 0.055, 0.045, 0.012]); return d + 0.006 * Math.sin(x * 160 + y * 20); }, [-0.09, -0.36, 0, 0.09, 0, 0.26], h), 3);
@@ -106,6 +158,30 @@ export function clothMaterial(tex) {
           c = mix(c, T * .9, ed(abs(arm - .455) - .012)); c = mix(c, K, seam(arm - .19) * .6);
           if (front) { c = mix(c, K, ed(x - .009) * step(p.y, .57)); if (x < .0045 && p.y < .57) { c = vec3(.55); cR = .3; } float pk = max(abs(x - .085) - .034, abs(p.y - .13 - (x - .085) * .5) - .0035); c = mix(c, K, ed(pk)); }
           else c = mix(c, K, seam(x - .1 - .12 * (p.y - .25)) * .55 * step(arm, .02));
+          // Ribbed leather at flex points, inset piping and hard shoulder caps.
+          float plate = length(vec2((x-.213)*.88, p.y-.494));
+          if (plate < .078 && arm < .14) {
+            c = mix(K, T, ed(abs(plate-.065)-.005));
+            c *= 1. + .17*cos(270.*(p.y+p.z*.35));
+            cH += .003 * ed(plate-.059); cR=.32;
+          }
+          if (arm > .12 && arm < .19 || arm < .01 && p.y < .14 && p.y > .065) {
+            float rib = .5+.5*cos(420.*(arm>.1 ? arm : p.y+.14*x));
+            c = mix(K, J*.42, rib); cH+=rib*.0018;
+          }
+          if (!front && p.z>.065 && arm<.015 && p.y>.14) {
+            float panel=max(x-.071-.11*(p.y-.3), abs(p.y-.355)-.153+x*.6);
+            c = mix(c, K*.65, ed(panel));
+            c = mix(c, T, seam(panel+.009));
+            cH += .002*ed(panel); cR=.39;
+            if (st<0. && panel<-.013) {
+              // Slanted racing seven on Ari's spine protector.
+              float u=p.x-.19*(p.y-.35);
+              float top=max(abs(u)-.047, abs(p.y-.404)-.014);
+              float slash=max(abs(u-.36*(p.y-.32))-.015,abs(p.y-.333)-.068);
+              c=mix(c,vec3(.98,.88,.65),ed(min(top,slash)));
+            }
+          }
           if (p.y > .552 && x < .095 && arm < .01) { c = mix(K * 1.6, T, ed(abs(p.y - .60) - .006)); cR = .7; }
           if (p.y < .05) { c = mix(c, K * 1.5, .85); cR = .75; }
         } else {
@@ -124,13 +200,37 @@ export function clothMaterial(tex) {
 /** Helmets, gloves, boots. iA: main colour (w: pattern), iB: second colour, iC: skin (w: visor glow), iD: hair and visor. */
 export function gearMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0 }); m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; attribute vec4 iA; attribute vec3 iB, iC, iD; varying vec3 vR; flat varying vec4 cA; flat varying vec3 cB, cC, cD; varying float vK;').replace('#include <begin_vertex>', 'vR = position; vK = kind; cA = iA; cB = iB; cC = iC; cD = iD; vec3 transformed = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nvarying vec3 vR; flat varying vec4 cA; flat varying vec3 cB, cC, cD; varying float vK; float cR, cM, cH; float ed(float d){ return smoothstep(.0014, -.0014, d); }
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; attribute vec3 expression; attribute vec4 mood; varying vec4 vMood; varying vec3 vFace; attribute vec4 iA; attribute vec3 iB, iC, iD; varying vec3 vR; flat varying vec4 cA; flat varying vec3 cB, cC, cD; varying float vK;').replace('#include <begin_vertex>',  `vFace=expression; vMood=mood; vR=position; vK=kind; cA=iA; cB=iB; cC=iC; cD=iD;
+      vec3 transformed=position;
+      if(kind>7.5){
+        vec3 p=position;
+        float x=abs(p.x);
+        float skin=1.-smoothstep(-.074,-.032,p.z);
+        float jaw=(1.-smoothstep(-.079,-.046,p.y))*smoothstep(-.14,-.094,p.y);
+        float lip=1.-smoothstep(.012,.033,length(vec2(p.x*.75,p.y+.051)));
+        float corner=lip*smoothstep(.002,.024,x);
+        float cheek=1.-smoothstep(.005,.038,length(vec2(x-.042,p.y+.016)));
+        float brow=1.-smoothstep(.005,.021,length(vec2((x-.03)*.5,p.y-.039)));
+        float lid=1.-smoothstep(.003,.014,length(vec2((x-.031)*.68,p.y-.02)));
+        transformed.y+=skin*(.006*mood.x*corner+.003*cheek*mood.x+.005*brow*mood.y-.003*lid*expression.x-.012*jaw*expression.z);
+        transformed.x+=skin*sign(p.x)*(.003*mood.x*corner-.005*mood.w*corner);
+        transformed.z+=skin*(jaw*expression.z*.003-.004*mood.w*lip-.002*cheek*mood.x);
+      }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nvarying vec3 vR, vFace; varying vec4 vMood; flat varying vec4 cA; flat varying vec3 cB, cC, cD; varying float vK; float cR, cM, cH; float ed(float d){ return smoothstep(.0014, -.0014, d); }
       float bk(vec3 p, vec3 h, float r){ vec3 q = abs(p) - h + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }`)
       .replace('#include <color_fragment>', `{ vec3 p = vR, c = cA.rgb, K = vec3(.017, .018, .022); float x = abs(p.x); cM = 0.; cH = 0.; cR = .5;
-        if (vK < 1.2) { cR = .13; float s = cA.w;
+        if (vK < 1.2) { cR = .245; float s = cA.w;
           if (s < .5) { c = mix(c, cB, ed(abs(x - .03) - .011) * step(-.02, p.y)); } else if (s < 1.5) { c = mix(c, cB, ed(-.02 + p.z * .5 - p.y)); c = mix(c, K, ed(abs(-.02 + p.z * .5 - p.y) - .003)); } else if (s < 2.5) { c = mix(c, cB, ed(x - .022) * step(.05, p.y)); } else if (s < 3.5) { c = mix(c, cB, ed(.012 - abs(fract((p.z + p.y * .8) * 9.) - .5) * .09) * step(.0, p.z)); }
-          if (vK > .6) { float e = bk(vec3(p.x, p.y - .042 + x * .1, p.z + .15), vec3(.116, .047, .135), .035); if (e < 0.) { c = cD * .55; cR = .045; cM = .55; c += cD * .5 * smoothstep(.02, .08, p.y); } else if (e < .008) { c = K; cR = .7; } cH = -.004 * smoothstep(.002, -.002, e); if (p.y < -.05 && p.z < -.1 && abs(p.y + .07) < .011 && abs(x - .034) < .022) c = K; if (p.y > .12 && p.z < -.03 && abs(x - .045) < .013) c = K; if (e > 0. && x > .1 && length(p.yz - vec2(.03, -.012)) < .021) { c = K * 2.5; cR = .35; } }
+          if (vK > .6) { float e = bk(vec3(p.x, p.y - .042 + x * .1, p.z + .15), vec3(.123, .052, .135), .035); if (e < 0.) { float sky = smoothstep(.026,.058,p.y + .015*cos(p.x*18.));
+            c = mix(cD*.33 + vec3(.003,.006,.01), cD*.5+vec3(.02,.066,.11), sky);
+            c += vec3(.12,.16,.18)*ed(abs(p.y-.068+x*.09)-.002);
+            cR=.19; cM=.96; } else if (e < .008) { c = K; cR = .7; } cH = -.004 * smoothstep(.002, -.002, e); if (p.y < -.05 && p.z < -.1 && abs(p.y + .07) < .011 && abs(x - .034) < .022) c = K; if (p.y > .12 && p.z < -.03 && abs(x - .045) < .013) c = K; if (e > 0. && x > .1 && length(p.yz - vec2(.03, -.012)) < .021) { float pin=length(p.yz-vec2(.03,-.012));
+            c = mix(K,vec3(.32),ed(abs(pin-.014)-.002)); cR=.32; cM=.65; } }
+          if (vK>.6 && p.y<-.03 && p.y>-.104) {
+            float line=p.y+.091-.25*x;
+            c=mix(c,K,ed(line)); c=mix(c,cB,ed(abs(line)-.005));
+            if(p.z<-.15 && x<.042 && abs(p.y+.061)<.014) c=K*(.35+step(.7,fract(p.y*125.)));
+          }
           if (p.y < -.112) { c = K; cR = .8; } }
         else if (vK < 1.8) { c = cB; cR = .3; }
         else if (vK < 2.5) { c = cC; cR = .52; float lip = length(vec2(p.x * .42, p.y + .0495)); if (p.z < -.07) c = mix(c, cC * vec3(.78, .5, .48), smoothstep(.0125, .009, lip)); c *= .93 + .14 * vn(p * 60.); c = mix(c, c * vec3(1.12, .86, .82), smoothstep(.05, .0, length(vec3(x - .048, p.y + .018, p.z + .08)))); }
@@ -138,7 +238,62 @@ export function gearMaterial() {
         else if (vK < 4.5) { c = K * (1.2 + .8 * vn(p * 40.)); cR = .62; cH = (vn(p * 300.) - .5) * .0006; }
         else if (vK < 5.5) { c = vec3(.95, .45, .08) * .5; cR = .04; cM = .7; }
         else if (vK < 6.5) { c = K * 1.5; cR = .4; cH = vn(vec3(p.x * 40., p.y * 90., p.z * 60.)) * .0018; }
-        else { c = K * .8; cR = .85; }
+        else if (vK < 7.5) { c = K * .8; cR = .85; }
+        else {
+          c=cC*(.93+.105*vn(p*65.)+.04*vn(p*290.)); cR=.68;
+          cH=(vn(p*440.)-.5)*.00009;
+          c*=.87+.13*smoothstep(.0,.083,-p.z);
+          c*=.45+.55*smoothstep(-.10,-.047,p.y);
+          if (p.y<-.124) c=mix(K,c,smoothstep(-.158,-.124,p.y));
+          if(p.z<-.048){
+            float cheek = length((vec2(x,p.y)-vec2(.043,-.018))/vec2(.023,.018));
+            c *= mix(vec3(1.07,.79,.72),vec3(1.),smoothstep(.0,1.35,cheek));
+            float pores=vn(p*1050.);
+            float stubble=smoothstep(.028,.072,-p.y)*(1.-smoothstep(.056,.08,x));
+            c*=1.-.16*stubble*smoothstep(.45,.77,pores);
+            c*=1.-.25*smoothstep(.72,.87,vn(p*490.))*(1.-smoothstep(.48,1.12,cheek));
+            c*=1.-.18*exp(-pow(abs(x-.015)*215.,2.)-pow(abs(p.y+.021)*110.,2.));
+            vec2 eye=vec2(x-.031,p.y-.0195-.06*(x-.031));
+            c *= .66+.34*smoothstep(.006,.026,length(eye));
+            eye.y-=.0008*sin(eye.x*160.);
+            float lid = (.0053-.0052*vFace.x)*(1.-.45*vMood.z)*max(0.,1.-pow(abs(eye.x)/.0145,1.6));
+            float crease=abs(eye.y-lid-.0032);
+            c*=1.-.19*(1.-smoothstep(.0002,.0014,crease))*(1.-smoothstep(.009,.019,abs(eye.x)));
+            c*=1.-.14*(1.-smoothstep(.002,.008,abs(eye.y+.008)))*(1.-smoothstep(.008,.02,abs(eye.x)));
+            if(abs(eye.x)<.0145){
+              float gap=abs(eye.y)-lid;
+              if(gap<0.){
+                c=vec3(.32,.28,.25)*(.49+.51*smoothstep(.0,.003,-gap)); cR=.49;
+                vec2 iris=eye-vec2(sign(p.x)*vFace.y*.002,.0006);
+                float radius=length(iris);
+                if(radius<.0057)c=mix(vec3(.097,.045,.017)*(.78+.4*vn(iris.xyx*1900.)),K,smoothstep(.004,.0056,radius));
+                if(radius<.0032)c=K*.22;
+                if(length(iris-vec2(sign(p.x)*.002,.0018))<.00085)c=vec3(.61);
+              } else if(gap<.0013 && eye.y>0.) c=cD*.4;
+            }
+            float arch=.036+.005*sin(x*71.-1.3)+vMood.y*(.0035-.095*eye.x)+.001*sign(p.x)*vMood.y;
+            float brow=length(vec2(eye.x/.022,(p.y-arch)/(.0034-.044*eye.x)));
+            float wrinkle=abs(p.y-.051-.002*sin(p.x*86.));
+            c*=1.-.12*max(0.,vMood.y)*(1.-smoothstep(.0002,.0016,wrinkle))*(1.-smoothstep(.016,.052,x));
+            c=mix(c,cD*(.38+.56*vn(p*vec3(680.,1220.,430.))),1.-smoothstep(.67,1.24,brow));
+            if(length(vec2((x-.009)*.7,p.y+.025))<.0028 && p.z<-.10)c*=.24;
+            float mouth=p.y+.0515-(.001+.002*vFace.z+.0035*vMood.x)*smoothstep(.008,.022,x);
+            float width=.023+.003*vMood.x-.006*vMood.w;
+            float cup=.0015*exp(-pow(abs(x-.006)*160.,2.));
+            float aperture=(.0007+.0048*vFace.z)*(1.-smoothstep(width*.32,width,x));
+            c*=1.-.13*(1.-smoothstep(.001,.007,abs(x-.017+(.027+p.y)*.4)))*smoothstep(-.062,-.04,p.y)*(1.-smoothstep(-.03,-.018,p.y));
+            c*=1.-.21*(1.-smoothstep(.001,.009,abs(p.y+.066)))*(1.-smoothstep(.007,.025,x));
+            float lip=length(vec2(p.x*.008/width,mouth-cup*.52));
+            c=mix(c,cC*vec3(.83,.43,.41),1.-smoothstep(.006,.009,lip));
+            if(abs(mouth)<aperture){
+              c=vec3(.031,.004,.003);
+              if(mouth>aperture-.002 && vFace.z>.32 && x<width*.66) c=vec3(.41,.35,.29)*smoothstep(.32,.66,vFace.z);
+            }
+            float fold=abs(x-.024+.38*(p.y+.051));
+            c*=1.-.17*max(vMood.x,0.)*(1.-smoothstep(.0,.0032,fold))*(1.-smoothstep(.002,.021,abs(mouth)));
+            c*=1.-.32*smoothstep(.035,.065,p.y);
+          }
+        }
         diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cM;').replace('#include <normal_fragment_maps>', 'if (length(vViewPosition) < 12.) normal = dent(normal, -vViewPosition, cH);');
   }; return m;

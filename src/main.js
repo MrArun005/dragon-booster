@@ -1,5 +1,9 @@
+import { workshop } from './ui/workshop.js';
+import { route } from './story/endless.js';
+import { BIKES } from './sim/bikes.js';
 import * as THREE from 'three';
 import './ui/style.css';
+import {installMixer} from './ui/mixer.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Save } from './save.js';
@@ -29,7 +33,7 @@ function watch(ms) {
 addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250)); size();
 
 /* ------------------------------------------------------------------- races */
-function load(ch, seed = 0, ease = 0) { view?.dispose(); chapter = ch; race = buildRace(ch, { bikeId: save.data.bike, parts: save.parts, seed, ease }); view = new View(renderer, race, { post, lite: phone }); view.world.onThunder = () => audio.play('thunder'); talked = new Set(); ended = null; slow = 1; slowT = 0; frames.length = 0; view.update(0, 0.016); }
+function load(ch, seed = 0, ease = 0) { view?.dispose(); chapter = ch; race = buildRace(ch, { bikeId: ch.loan ?? save.data.bike, parts: ch.loan ? (ch.trial ? save.data.owned[ch.loan] ?? {} : {}) : save.parts, seed, ease }); view = new View(renderer, race, { post, lite: phone }); view.closeCam = closeCam; view.world.onThunder = () => audio.play('thunder'); talked = new Set(); ended = null; slow = 1; slowT = 0; frames.length = 0; view.update(0, 0.016); }
 /** The browser may take the graphics card away when memory runs short. When it gives it back, the place is built again around the same race. */
 let held = null;
 canvas.addEventListener('webglcontextlost', () => { if (state !== 'load') held = state; state = 'load'; });
@@ -43,6 +47,7 @@ const buzz = (p) => { try { if (phone) navigator.vibrate?.(p); } catch { /* not 
 function events() {
   const p = race.player; for (const e of race.events) {
     const mine = e.r === p, far = e.r ? Math.abs(e.r.s - p.s) : 0, v = Math.max(0, 1 - far / 70); view.event(e);
+    if (e.type === 'fans') { hud.pop('CROWD BOOST <em>+18</em>'); audio.play('coin'); }
     if (e.type === 'count') { hud.count(e.n || 'GO!'); audio.play(e.n ? 'beep' : 'go'); if (!e.n) setTimeout(() => hud.count(''), 750); }
     if (e.type === 'swing') audio.play('swing', v); if (e.type === 'hit') { audio.play(e.kind === 'club' || e.kind === 'chain' ? e.kind : 'hit', v); if (e.o === p) { hud.hurt(); buzz(45); } else if (mine) buzz(18); if (mine) slowT = Math.max(slowT, 0.045); }
     if (e.type === 'crash') { audio.play('crash', mine ? 1 : v * 0.7); if (mine) { slowT = 0.5; buzz(160); line('crash'); if (e.why === 'car') hud.pop('CRASH!'); } }
@@ -57,12 +62,13 @@ function events() {
   const tip = remind(race, talked); if (tip) hud.radio(...tip, true);
 }
 
+installMixer(audio,save);
 renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
 let last = performance.now(), rushed = false;
 function frame(now) {
   requestAnimationFrame(frame); const ms = Math.max(0, now - last), real = Math.min(0.1, ms / 1000); last = now; if (!view || state === 'pause' || state === 'load' || document.hidden) return; if (state === 'race') watch(ms);
-  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = real * slow; race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; view.update(dt, real); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme.rain); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
-  else { view.update(real, real); audio.ride(race, true, view.theme.rain); }
+  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = real * slow; race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; view.update(dt, real); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
+  else { view.speechIndex=talk.n; view.talking = talk.on && talk.n < talk.text.length; view.update(real, real); audio.ride(race, true, view.theme); }
 }
 
 let settle = null; const finish = (o) => settle?.(o);
@@ -70,11 +76,11 @@ let settle = null; const finish = (o) => settle?.(o);
 async function intro(ch) { const e = document.createElement('div'); e.id = 'intro'; e.innerHTML = '<div><h2></h2><p></p></div>'; e.querySelector('h2').textContent = ch.title; e.querySelector('p').textContent = `${ch.place}. ${ch.hour}.`; document.body.append(e); view.mode = 'intro'; view.introT = 0; view.shotN = -1; state = 'intro'; audio.music(view.theme.night ? 'night' : 'race'); await new Promise((ok) => { const t0 = performance.now(), go = () => { removeEventListener('keydown', key); removeEventListener('pointerdown', key); clearInterval(i); ok(); }, key = () => { if (performance.now() - t0 > 350) go(); }, i = setInterval(() => { if (view.introT > 5.2) go(); }, 30); addEventListener('keydown', key); addEventListener('pointerdown', key); }); e.classList.add('off'); setTimeout(() => e.remove(), 400); }
 /** One go at a race. Resolves with how it went, or 'again' / 'garage' from the pause page. */
 async function run(ch, seed, ease = 0) { load(ch, seed, ease); view.mode = 'chase'; view.first = true; if (!seed && !bot || q.has('intro')) await intro(ch); view.mode = 'chase'; state = 'race'; hud.show(true); hud.was = {}; input.show(true); audio.music(view.theme.night ? 'night' : 'race'); const out = await new Promise((ok) => { settle = ok; }); settle = null; hud.show(false); input.show(false); state = 'menu'; audio.hush(); return out; }
-async function pause() { if (state !== 'race') return; state = 'pause'; input.show(false); audio.hush(); const c = await pages.pause(); if (c === 'on') { state = 'race'; input.show(true); last = performance.now(); } else settle?.(c); }
-addEventListener('keydown', (e) => { audio.wake(); if (talk.on) { if (e.code === 'Escape') talk.skip(); else if (['Space', 'Enter', 'KeyJ'].includes(e.code)) { e.preventDefault(); talk.next(); } return; } if (e.code === 'KeyP' || e.code === 'Escape') pause(); if (e.code === 'KeyM') { save.data.sound = !audio.on; audio.set(save.data.sound); save.write(); } });
-input.onPause = pause; if (phone) addEventListener('click', (e) => { if (e.target.closest?.('.go, .now, [data-go]')) input.wide(); }); addEventListener('pointerdown', () => audio.wake()); document.addEventListener('visibilitychange', () => { if (document.hidden && !bot) pause(); });
+async function pause() { if (state !== 'race') return; state = 'pause'; input.show(false); audio.hush(); const c = await pages.pause(chapter.id === "endless"); if (c === 'on') { state = 'race'; input.show(true); last = performance.now(); } else settle?.(c); }
+addEventListener('keydown', (e) => { audio.wake(); if (talk.on) { if (e.repeat) return; if (e.code === 'Escape') talk.skip(); else if (['Space', 'Enter', 'KeyJ'].includes(e.code)) { e.preventDefault(); talk.next(); } return; } if (e.code === 'KeyP' || e.code === 'Escape') pause(); if (e.code === 'KeyM') { save.data.sound = !audio.on; audio.set(save.data.sound); save.write(); } });
+input.onPause = pause; if (phone) addEventListener('click', (e) => { if (e.target.closest?.('.go, .now, [data-go]')) input.wide(); }); addEventListener('pointerdown', () => audio.wake()); document.addEventListener('visibilitychange', () => { if (document.hidden) { if(!bot)pause(); audio.x?.suspend(); } else audio.x?.resume(); });
 
-async function speak(lines, title, place) { state = 'talk'; view.mode = 'talk'; view.cut = true; audio.music('talk'); await talk.run(lines, { title, place, onLine: (w) => { const r = race.riders.find((x) => x.who === w); view.star = r ?? race.player; view.dist = r && r !== race.player ? 3.4 : 4.2; view.cut = true; view.orbit = (view.orbit ?? 0) + 1.7; } }); state = 'menu'; }
+async function speak(lines, title, place) { state = 'talk'; view.mode = 'talk'; view.cut = true; audio.music('talk'); await talk.run(lines, { title, place, onLine: (w) => { const r = race.riders.find((x) => x.who === w); view.dialogue(w,r,talk.text); talk.e.classList.add('closeup'); view.star = r ?? race.player; view.dist = r && r !== race.player ? 3.4 : 4.2; view.cut = true; view.orbit = (view.orbit ?? 0) + 1.7; } }); view.actor = view.speaker = null; state = 'menu'; }
 /** A chapter from its first line to its last. */
 async function play(i) {
   const ch = CHAPTERS[i]; let go = 0, lost = 0; await black(() => load(ch), ch.title); await speak(ch.before, ch.title, `${ch.place}. ${ch.hour}.`);
@@ -89,13 +95,97 @@ async function play(i) {
 const FREE = [{ title: 'Quick race: top three', goal: { place: 3 }, length: 3600 }, { title: 'Quick race: last one riding', goal: { last: 15 }, length: 9000 }, { title: 'Quick race: show off', goal: { style: 900 }, length: 4200, ramps: 480 }, { title: 'Quick race: knock off five', goal: { downs: 5 }, length: 4200 }, { title: 'Quick race: parcels', goal: { grab: 7 }, length: 4000 }];
 async function free() { const base = CHAPTERS[Math.floor(Math.random() * CHAPTERS.length)], ch = { ...base, id: 'free', seed: 1 + Math.floor(Math.random() * 9999), ...FREE[Math.floor(Math.random() * FREE.length)], field: 9, armed: 3, rivals: [], talk: [], cops: Math.random() < 0.5 ? [0.3] : [], prize: 3500 }; ch.length ??= 3600; ch.before = []; for (;;) { const over = await run(ch, 0); if (over === 'garage') return; if (over === 'again') continue; const pay = save.finish(-1, over, ch); view.mode = 'talk'; view.star = race.player; view.cut = true; if (await pages.result(over, pay, ch, race) !== 'again') return; } }
 
+async function endless() {
+  const D = save.data;
+  let bike = BIKES.findIndex(b=>b.id===(D.loan ?? D.bike));
+  if (bike<0) bike=0;
+  for (;;) {
+    const leg=D.leg ?? 0, roads=[route(leg),route(leg,1)];
+    const loan=BIKES[bike].id;
+    state='menu';
+    await black(()=> {
+      load({...roads[0],loan,field:0,rivals:[],traffic:0,cops:[]});
+      view.mode='talk'; view.showroom=true; view.orbit=2.12; view.cut=true;
+    }, 'Endless Ride');
+    const next=await pages.routes(leg,roads,bike);
+    if (next==='exit') return;
+    if (next==='prev' || next==='next') {
+      bike=(bike+(next==='next'?1:-1)+BIKES.length)%BIKES.length;
+      continue;
+    }
+    D.loan=loan; save.write();
+    const ch={...roads[Number(next)],loan};
+    await black(()=>load(ch),ch.title);
+    await speak(ch.before,ch.title,ch.place);
+    let losses=0;
+    for (;;) {
+      const over=await run(ch,0,losses);
+      if(over==='garage') return;
+      if(over==='again') continue;
+      if(over.won) D.leg=leg+1;
+      else losses++;
+      const pay=save.finish(-1,over,ch);
+      view.mode='talk'; view.star=race.player; view.cut=true;
+      const action=await pages.dispatch(over,ch,pay);
+      if(action==='exit') return;
+      if(action!=='again') break;
+    }
+  }
+}
+
+async function garage(tab) {
+  let selected=save.data.bike, relay=false;
+  function show(id) {
+    const own=save.data.owned[id];
+    if (view.showroom && race.player.bike.id===id) {
+      Object.assign(race.player.bike,{paint:own?.paint??BIKES.find(b=>b.id===id).paint,wear:own?.wear??0});
+      return;
+    }
+    load({...CHAPTERS[0],field:0,rivals:[],traffic:0,cops:[],loan:id,trial:true,length:1250});
+    view.mode='talk'; view.showroom=true; view.orbit=2.09; view.cut=true;
+  }
+  for (;;) {
+    state='menu'; audio.music('menu');
+    show(selected);
+    const choice=await workshop(pages,save,show,tab,selected,relay);
+    selected=choice.selected; relay=choice.action==='preview';
+    if(choice.action==='exit') return;
+    if(choice.action==='play'){
+      if(await play(choice.index)==='end') await pages.end(save);
+      selected=save.data.bike; tab='Campaign'; continue;
+    }
+    const preview=choice.action==='preview';
+    tab=preview?'Campaign':'Test rides';
+    const ch={...CHAPTERS[choice.index],loan:selected,trial:true};
+    if(preview) {
+      await black(()=>load(ch),ch.title);
+      await speak(ch.before,ch.title,ch.place);
+    } else Object.assign(ch,{title:'Test ride · '+ch.place,goal:{place:3},rivals:[],talk:[],field:7,ramps:510,pace:46});
+    for(;;){
+      const out=await run(ch,0);
+      if(out==='garage') break;
+      if(out==='again') continue;
+      if(preview&&out.won) await speak(ch.after,'',ch.place);
+      view.mode='talk';view.cut=true;
+      if(await pages.trial(out)!=='again') break;
+    }
+  }
+}
+
 let warm = false;
+let closeCam = false;
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyC' || event.repeat || !view) return;
+  closeCam = !closeCam;
+  view.closeCam = closeCam;
+});
 async function main() {
   requestAnimationFrame(frame); const only = q.get('chapter'); if (only !== null) { save.store = null; fade.textContent = 'Warming the engine'; await wait(30); load(CHAPTERS[+only]); await ready(); fade.classList.remove('on'); for (;;) await run(CHAPTERS[+only], 0); }
   for (;;) {
     load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { fade.textContent = 'Warming the engine'; await wait(30); await ready(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = await pages.title(save); audio.wake(); audio.music('menu');
-    if (c === 'new') { if (await pages.sure() !== 'yes') continue; save.reset(); } if (c === 'free') { await black(() => {}, 'Quick race'); await free(); continue; } if (c !== 'free' && save.data.chapter === 0) { if (await play(0) === 'garage' && save.data.chapter === 0) continue; }
-    for (;;) { view.mode = 'talk'; view.star = race.player; audio.music('menu'); const g = await pages.garage(save); if (g === 'back') break; if (await play(+g) === 'end') await pages.end(save); }
+    if (c === 'endless') { await endless(); continue; }
+    if (c === 'new') { if (await pages.sure() !== 'yes') continue; save.reset(); } if (c === 'free') { await black(() => {}, 'Quick race'); await free(); continue; } if (c === 'play' && save.data.chapter === 0) await play(0);
+    await garage(c==='garage'?'Bikes':'Campaign');
   }
 }
 window.__bike = { post,  get race() { return race; }, get view() { return view; }, get state() { return state; }, get level() { return level; }, renderer, save }; main();

@@ -26,3 +26,11 @@ export function layItems(track, rand, ramps, parcels = 0) {
   if (parcels) for (let i = 0, n = parcels + 9, gap = (track.length - 420) / n; i < n; i++) { let s = START + 260 + (i + rand() * 0.4) * gap; while (by(s)) s += 40; put('parcel', s, [-5, -3, -1.5, 0.3, 1.8][Math.floor(rand() * 5)], 0.85); }
   return L.sort((a, b) => a.s - b.s);
 }
+
+// Every other fan section has a speed trap. The flags straddle the entire road.
+export const FAN_SPEED = 150;
+export function fanGates(track) {
+  const list = [];
+  for(let s=track.start+175; s<track.finish-100; s+=640) list.push(s);
+  return list;
+}

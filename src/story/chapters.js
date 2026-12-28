@@ -1,3 +1,4 @@
+import { RELAY } from "./relay.js";
 /**
  * The story. Each chapter is one race: where, against whom, what counts as
  * doing it, and what people say before, during (`talk`: at a share of the way,
@@ -61,4 +62,5 @@ export const CHAPTERS = [
     before: [['empress', "I was riding this pass before your uncle could hold a spanner. Three times they have to knock me down before I stay down. Nobody has managed two."], ['bash', "She's quicker every time she gets up. She always was."], ['dev', "Save your fire for her, Ari. Hit her with all of it."], ['ari', "Mina, is everybody listening?"], ['mina', "Everybody. EVERYWHERE."]],
     talk: [[0.05, 'mina', "Gold helmet, up ahead! Get to her!"], ['down', 'empress', "Is that ALL? I've had worse from the weather!"], [0.45, 'empress', "That fire is MINE!"], [0.7, 'bash', "It was never yours, Zara. It was always for whoever would ride it home."], [0.88, 'mina', "The pass is running out! Now, Ari! NOW!"]],
     after: [['empress', "...Three. Well. Help me up."], ['ari', "The bike stays with me."], ['empress', "The bike, the Cup, the road. Tell Bash the engine sounds better than when we built it. Do not tell him I smiled."], ['bash', "She smiled? SHE SMILED?"], ['mina', "Ari. There are about four hundred people outside the garage with dragons on their helmets. They want to know when the next race is."]], lost: [['bash', "She lets you tire yourself out. Fill the Boost first, then go through her like a door."]] },
+  ...RELAY,
 ];

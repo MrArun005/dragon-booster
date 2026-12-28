@@ -1,3 +1,5 @@
+import { Life } from './life.js';
+import { fanGates, FAN_SPEED } from '../sim/fun.js';
 import * as THREE from 'three';
 import { HALF, START, STEP } from '../sim/track.js';
 import { clamp, fbm, lerp, noise, rng, smooth } from '../core/math.js';
@@ -113,7 +115,7 @@ export class World {
     this.cube = new THREE.WebGLCubeRenderTarget(lite ? 768 : 1024, { type: THREE.HalfFloatType }); { const s = new THREE.Scene(); s.add(paint); new THREE.CubeCamera(0.1, 10, this.cube).update(renderer, s); paint.geometry.dispose(); paint.material.dispose(); }
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ ...DOME, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { map: { value: this.cube.texture }, flash: { value: 0 } } })); this.sky.frustumCulled = false; this.sky.renderOrder = 1; this.group.add(this.sky);
     if (T.sea) { this.sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ ...SEA, uniforms: { deep: { value: C(T.sea) }, low: { value: C(T.fog) }, mid: { value: C(T.mid) }, sunC: { value: C(T.sun) }, sunD: { value: dir }, time: { value: 0 }, far: { value: T.far * this.reach }, wave: { value: waves() } } })); this.trash.push(this.sea.material.uniforms.wave.value); this.sea.position.y = this.seaY = T.seaY ?? -3.2; this.group.add(this.sea); }
-    this.#ground(); this.#things(); this.#gates(); this.grass = new Grass(this.group, track, T, { lite }); if (T.miami) this.#miami();
+    this.#ground(); this.#things(); this.life=new Life(this.group,track,T,lite); this.#gates(); this.grass = new Grass(this.group, track, T, { lite }); if (T.miami) this.#miami();
     if (this.sea) for (const ch of this.chunks) ch.g.add(surf(track, ch.from, ch.to, T, this.seaY, this.sea.material.uniforms.wave.value, T.far * this.reach)); this.folk = new Folk(this.group, track, settle(track, T, lite), { lite }); if (T.birds) this.birds = new Birds(this.group, T);
   }
   #ground() {
@@ -143,12 +145,69 @@ export class World {
   #things() {
     const T = this.theme, K = this.track, r = rng(K.seed * 17 + 3), end = K.total - 60, mat = plants(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), W = T.props, scatter = (per, near, far, more, bias = 1.8) => { const L = []; for (let s = 6; s < end; s += CHUNK / per * (0.5 + r())) { const sd = r() < 0.5 ? -1 : 1, d = sd * (near + r() ** bias * (far - near)); if (T.sea && d > 26) continue; if ((K.theme === 'mountain' || T.snow) && d > 0 && r() < 0.35) continue; L.push({ s, d, yaw: r() * 6.28, k: 0.75 + r() * 0.6, sink: 0.12, ...more?.(d) }); } return L; }; this.trash.push(mat); this.glows = [];
     const LK = plantsKit(), sway = windy(plants(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 0.0022, 0.012), sway2 = windy(plants(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 0.0018, 0.003); this.trash.push(sway, sway2);
+    // Twin flags and a speed board mark each fan challenge.
+    const gates=fanGates(K).map(s=>({s,d:0,face:0}));
+    const arch=new Shape();
+    for(const x of [-7.85,7.85]){
+      arch.bar([x,0,0],[x,6.8,0],.072,0x21252d);
+      arch.box(.65,4.8,.08,0x1caca1,{at:[x,3.5,0]});
+      for(let i=0;i<4;i++) arch.box(.69,.17,.1,0xffdb64,{at:[x,2+i*.7,0],turn:[0,0,.36]});
+    }
+    arch.box(15.8,.18,.18,0x18202a,{at:[0,6.4,0]});
+    this.#place('fan gate',arch.done(),mat,gates,false);
+    const sign=texture(canvas(768,128,(g)=>{
+      g.fillStyle='#092c33';g.fillRect(0,0,768,128);
+      g.fillStyle='#ffcf46';g.fillRect(0,0,768,6);g.fillRect(0,122,768,6);
+      g.textAlign='center';g.font='900 52px sans-serif';g.fillText('CROWD BOOST   '+FAN_SPEED+' KM/H',384,83,714);
+    }));
+    const board=new THREE.MeshBasicMaterial({map:sign});
+    this.trash.push(board,sign);
+    this.#place('speed board',new THREE.PlaneGeometry(8,1.33),board,gates.map(o=>({...o,y:6.23,d:0,s:o.s-.15})),false);
+    if(K.theme==='forest'){
+      const cedars=[];
+      for(let s=9;s<end;s+=9+r()*5) for(const side of [-1,1])
+        cedars.push({s:s+r()*6,d:side*(14.2+r()*3),yaw:r()*6.28,k:1.45+r()*.95,tint:r()<.5?0x9bd0af:0xc0e49d});
+      this.#place('cedars',PROPS.pine(false),sway2,cedars,true);
+      const logs=new Shape();
+      for(const [x,y] of [[-.42,.43],[.42,.43],[0,1.13]]) {
+        logs.bar([x,y,-3],[x,y,3],.42,0x654126,.38,9);
+        logs.bar([x,y,2.99],[x,y,3.03],.34,0xe2b57a,.34,9);
+      }
+      this.#place('lumber',logs.done(),mat,scatter(3,11,14,()=>({face:0})),true);
+    }
+    if(K.theme==='canyon'||K.theme==='desert'){
+      const sandstone=new Shape();
+      for(let j=0;j<7;j++){
+        const w=9-j*.77;
+        sandstone.tube(w-.6,w,3.35,[0x913b29,0xc45e35,0xd8864b,0x9b452d][j%4],{at:[j*.32,1.55+j*3.05,0],shade:.38},8);
+      }
+      this.#place('sandstone',sandstone.done(),mat,scatter(K.theme==='canyon'?9:3,32,97,()=>({k:[.65+r(),.68+r()*1.6,.78+r()],sink:3})),true);
+    }
+    if(T.night && !T.rain){
+      const line=new Shape(),lit=new THREE.MeshBasicMaterial({vertexColors:true});
+      this.trash.push(lit);
+      for(let j=-6;j<=6;j++){
+        const x=j*1.24,y=7.35+.025*x*x;
+        line.bar([x-.63,7.35+.025*(x-.63)**2,0],[x+.63,7.35+.025*(x+.63)**2,0],.023,0x251a25);
+        line.ball(.32,[0xff4b36,0xffb330,0xff5398][(j+6)%3],{at:[x,y-.37,0],scale:[1,1.25,1]},9,6);
+        line.tube(.14,.14,.14,0xffd46a,{at:[x,y-.77,0]},8);
+      }
+      const strands=[];
+      for(let s=35;s<end;s+=K.theme==='lantern'?50:190){
+        strands.push({s,d:0,face:0,lit:1.8});
+        if(K.theme==='lantern') strands.push({s:s+8,d:0,face:0,lit:1.4});
+      }
+      this.#place('lanterns',line.done(),lit,strands,false);
+      const poles=new Shape();
+      for(const x of [-8.2,8.2]) poles.bar([x,0,0],[x,9.1,0],.07,0x3d2d33);
+      this.#place('festival posts',poles.done(),mat,strands,false);
+    }
     if (W.palm) this.#place('palm', PROPS.palm(), sway, scatter(W.palm, 10.5, 60, () => ({ tilt: (r() - 0.5) * 0.2, k: 0.85 + r() * 0.5 })), true);
     if (W.pine) this.#place('pine', PROPS.pine(T.snow), sway2, scatter(W.pine, 12, 130, () => ({ k: 0.8 + r() * 1.1, tint: T.snow ? [0xf4faff, 0xdfeaf4, 0xcfdde8][r() * 3 | 0] : [0xffffff, 0xe6f0d0, 0xcfe2d8][r() * 3 | 0] }), 1.4), true);
     if (W.tree) { const L = scatter(W.tree, 12.5, 110, () => ({ k: 1 + r() * 0.9, tint: [0x86a04a, 0x6f9440, 0x97a552, 0x5f8a42][r() * 4 | 0] })); this.#place('leaves', LK.crown.clone(), LK.leaves, L, true); this.#place('trunk', LK.trunk.clone(), mat, L.map((o) => ({ ...o, tint: 0xffffff })), true); }
     if (W.cactus) this.#place('cactus', PROPS.cactus(), mat, scatter(W.cactus, 11, 90, () => ({ k: 0.7 + r() * 0.9 })), true);
     if (W.shrub) this.#place('shrub', LK.bush.clone(), LK.flowers, scatter(W.shrub, T.miami ? 13.6 : 9.6, T.miami ? 17 : 45, () => ({ k: 0.8 + r() * 1.3, tint: r() < (T.bloom ?? 0.08) ? [0xff5fa0, 0xffa0c8, 0xffb648, 0xe86adf][r() * 4 | 0] : new THREE.Color(T.grass).lerp(new THREE.Color(0x5d8a3a), 0.4 + r() * 0.4).multiplyScalar(1.15).getHex() })), false);
-    if (W.rock) this.#place('rock', PROPS.rock(), mat, scatter(W.rock, 10.5, 110, () => ({ k: 0.4 + r() ** 3 * 4.4, sink: 0.3, tint: T.rock })), true);
+    if (W.rock) this.#place('rock', PROPS.rock(), mat, scatter(W.rock, 16, 110, () => ({ k: 0.4 + r() ** 3 * 4.4, sink: 0.3, tint: T.rock })), true);
     if (W.mesa) this.#place('mesa', PROPS.mesa(), mat, scatter(W.mesa, 190, 330, () => ({ k: 0.6 + r() * 0.7, sink: 6 }), 1), false);
     if (W.house) this.#place('house', PROPS.house(), mat, scatter(W.house, 19, 60, (d) => ({ d: T.sea ? -Math.abs(d) : d, face: (T.sea || d < 0) ? Math.PI / 2 * -1 + Math.PI : -Math.PI / 2, k: 0.9 + r() * 0.35, sink: 0.6, tint: [0xffffff, 0xffe0c0, 0xcfe6ea, 0xffd0c4, 0xf4ecc0][r() * 5 | 0] })), false);
     if (W.pole) { const L = []; for (let s = 10; s < end; s += CHUNK / W.pole) L.push({ s, d: -10.4, face: 0 }); this.#place('pole', PROPS.pole(), mat, L, true); const wire = []; for (let i = 0; i < L.length - 1; i++) for (const x of [-1, 1]) for (let k = 0; k < 6; k++) for (const t of [k / 6, (k + 1) / 6]) { K.place(lerp(L[i].s, L[i + 1].s, t), -10.4 + x, P); wire.push(P.x, P.y + 7.6 - 4 * 0.75 * t * (1 - t), P.z); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2b2622, transparent: true, opacity: 0.65 })); l.frustumCulled = false; this.group.add(l); }
@@ -186,6 +245,7 @@ export class World {
     make(START + 2.4, 'DRAGON BOOSTER', '#ffb000'); make(K.finish, 'FINISH', '#ff5d4a');
   }
   update(dt, cam, focus, s, rider, race = dt) {
+    this.life.update(race,s,rider);
     WIND.value = (WIND.value + dt) % 3600; this.folk.update(race, cam, rider); this.grass.update(s); this.birds?.update(race, this.track, s);
     this.time += dt; const T = this.theme; this.sky.position.copy(cam.position); this.sky.scale.setScalar(cam.far * 0.9); if (this.sea) { this.sea.position.x = cam.position.x; this.sea.position.z = cam.position.z; this.sea.material.uniforms.time.value = this.time; }
     if (T.rain) { this.next = (this.next ?? 5) - dt; if (this.next < 0) { this.next = 5 + Math.random() * 9; this.flash = 1; this.onThunder?.(); } } this.flash = Math.max(0, this.flash - dt * 3.2); const f = this.flash * (Math.sin(this.time * 60) > 0 ? 1 : 0.4); this.sky.material.uniforms.flash.value = f * 0.5; this.hemi.intensity = T.fill + f * 3;

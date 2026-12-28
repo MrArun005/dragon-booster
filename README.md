@@ -4,7 +4,7 @@
 
 A street race where you punch, kick and club the other riders off their bikes,
 dodge the traffic, outrun the police and run back to your bike when you fall.
-It starts on Ocean Drive in Miami. Twelve chapters tell one story: Ari's brother Dev rode the Night Mile and never
+It starts on Ocean Drive in Miami. Twenty-four chapters tell one story: Ari's brother Dev rode the Night Mile and never
 came home. His bike did.
 
 Everything in it (models, sounds, music, story) is made by the code in this
@@ -24,6 +24,14 @@ folder. The game loads no image, sound or model files.
 - On Dragon Boost you can ride straight through somebody.
 - Losing a chapter makes the next go a little easier.
 
+## Garage and free rides
+
+Choose Garage on the title screen. Inspect eight bikes and use Test rides to race on any of twelve routes for free.
+The Workshop offers paint, free cosmetic repairs and performance upgrades for owned bikes. White pickups restore up to 45 health in a race.
+Campaign includes the Open Road Relay from chapter 13. Preview locked relay chapters without affecting your save.
+Endless Ride offers a choice of two routes per leg. Reach a crowd gate at 150 km/h or more to earn 18 boost.
+This build reads the previous save once and writes to a separate slot.
+
 ## Controls
 
 | | |
@@ -33,6 +41,7 @@ folder. The game loads no image, sound or model files.
 | J or Space | punch, or swing what you hold |
 | K or X | kick |
 | Shift | Dragon Boost |
+| C | toggle close camera |
 | P or Esc, M | pause, sound |
 
 A gamepad works. On a phone, or with `?touch`, buttons appear on the glass.
@@ -60,3 +69,11 @@ A gamepad works. On a phone, or with `?touch`, buttons appear on the glass.
 - `src/render/post.js` turns the raw picture into the film: glow, light shafts, motion blur, focus, contact shadows (dry roads) or reflections (wet ones), and colour per place (`grade` in `themes.js`). It has three quality steps; `main.js` lowers them, then the resolution, if the machine cannot hold 48 frames a second.
 - Phones: the left thumb slides to steer, the right one fights, the throttle is always open. `?touch` shows the same controls on a computer.
 - `npm run onefile` builds the whole game as one page, `dist/dragon-booster.html`.
+
+### V4 local playtest
+
+Open Garage → Bikes and select **Rev engine** to compare the eight synthesized engines. Try Chapter 15 for facial animation and hand gestures. Ride the coast for kites, the canyon for balloons or a clear night stage for fireworks. V4 starts from existing V3 progress when available and saves separately under `bike-rush.4`.
+
+### V5
+
+Each bike has a dedicated [field recording](public/recordings.md), pitched with engine speed and layered with synthesized mechanical effects. Open Sound mix on the title screen, in the garage or during pause. V5 saves to `bike-rush.5`, importing older progress on first use. Play in landscape on a WebGL 2 phone.

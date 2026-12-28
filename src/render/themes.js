@@ -10,3 +10,14 @@ export const THEMES = {
   city: { night: true, wet: 0.75, top: 0x070a1e, mid: 0x1a1c46, fog: 0x33264f, sun: 0x9fb4ff, sunDir: [-0.4, 0.6, 0.5], light: 1.9, sky: 0x7c84d4, ground: 0x6a4a60, fill: 2.1, near: 60, far: 720, cloud: 0.4, grade: { low: [0.004, -0.004, 0.035], high: [0.035, 0, 0.015], rays: 0, bloom: 1.05, knee: 0.55, con: 0.3, sat: 1.18 }, ridge: [0x1a1838, 0x2a2048], folk: { walk: [[-1, 9, 8.7, 12], [1, 9, 8.7, 12]] }, grass: 0x5a5866, dirt: 0x5a5866, rock: 0x5a5866, road: 0x34353f, props: { tower: 26, lamp: 14, neon: 14, sign: 1.4 } },
   rain: { night: true, rain: true, wet: 0.95, top: 0x2b3542, mid: 0x55636e, fog: 0x7f8b92, sun: 0xc4d4e0, sunDir: [0.3, 0.8, -0.3], light: 1.2, sky: 0xa8b8c4, ground: 0x4a5444, fill: 1.7, near: 25, far: 430, cloud: 1, grade: { low: [-0.012, 0.004, 0.018], high: [0, 0.012, 0.016], rays: 0, bloom: 0.55, knee: 0.8, con: 0.32, sat: 0.95 }, ridge: [0x5c6972, 0x707d85], grassy: { per: 8, bands: [[-1, 9.7, 24], [1, 9.7, 24]], bare: 0.2, tall: 1.25 }, folk: { stand: [[-1, 260, 9.6, 11]] }, grass: 0x4c6a3c, dirt: 0x5b5342, rock: 0x666a6c, road: 0x35393e, props: { tree: 60, shrub: 50, rock: 8, pole: 7, house: 4, sign: 1.2 } },
 };
+
+// The relay visits the woods at first light, a festival and the canyon at sundown.
+THEMES.forest={...THEMES.mountain,top:0x417d99,mid:0xffd88e,fog:0xe3dbaf,sky:0xd0ead8,
+  grass:0x407332,dirt:0x806242,sun:0xffd590,sunDir:[.29,.37,-.88],light:3.3,near:48,far:490,
+  bloom:.38,grade:{...THEMES.mountain.grade,rays:.43,sat:1.22},
+  props:{tree:24,pine:76,shrub:45,rock:15,sign:0}};
+THEMES.lantern={...THEMES.city,top:0x140e39,mid:0x65306b,fog:0x813557,sky:0xb08fc2,
+  wet:.46,grade:{...THEMES.city.grade,sat:1.29,bloom:.83},props:{tower:22,lamp:10,neon:14,sign:0}};
+THEMES.canyon={...THEMES.desert,top:0x513977,mid:0xff8246,fog:0xffb45a,sun:0xffdc7c,
+  sunDir:[-.26,.17,-.93],light:3.2,grass:0xb76a37,dirt:0xba512a,rock:0xaf492a,sky:0xffc9ab,
+  grade:{...THEMES.desert.grade,rays:.38,sat:1.22},props:{cactus:24,shrub:10,rock:18,mesa:6,sign:0}};

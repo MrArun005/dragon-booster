@@ -1,31 +1,81 @@
+import { Motor } from './engine.js';
 import { clamp } from './core/math.js';
 
-/** Every sound is made here, from oscillators and noise. Nothing is loaded. */
+import {Recordings,RoadSound} from './recordings.js';
+const defaults={Engines:92,World:78,Effects:82,Music:48};
 export class Audio {
-  constructor(on) { this.on = on; }
+  constructor(on) {
+    this.on=on;this.levels={...defaults};
+    try {Object.assign(this.levels,JSON.parse(localStorage.getItem('dragon.mix')));}catch{}
+  }
+  mix(key,value){
+    if(key)this.levels[key]=value;else this.levels={...defaults};
+    try{localStorage.setItem('dragon.mix',JSON.stringify(this.levels));}catch{}
+    if(this.x)for(const [k,bus] of Object.entries(this.buses))bus.gain.setTargetAtTime(this.levels[k]/100,this.x.currentTime,.035);
+  }
   /** Browsers only allow sound after a press. */
   wake() {
     if (this.x) { this.x.resume?.(); return; } const X = this.x = new (window.AudioContext || window.webkitAudioContext)(), g = this.master = X.createGain(); g.gain.value = this.on ? 0.8 : 0; const lim = X.createDynamicsCompressor(); lim.threshold.value = -12; g.connect(lim); lim.connect(X.destination);
     const n = this.noise = X.createBuffer(1, X.sampleRate * 2, X.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.fx = X.createGain(); this.fx.connect(g); this.tune = X.createGain(); this.tune.gain.value = 0.34; this.tune.connect(g); this.eng = this.#engine(0.0); this.rival = this.#engine(0.0); this.wind = this.#hiss('bandpass', 700, 0.6); this.rain = this.#hiss('highpass', 2600, 0.3); this.siren = this.#siren();
+    this.buses={};
+    for(const [key,value] of Object.entries(this.levels)){
+      const bus=this.buses[key]=X.createGain();bus.gain.value=value/100;bus.connect(g);
+    }
+    this.fx=this.buses.Effects;this.world=this.buses.World;
+    this.recordings=new Recordings(X);this.road=new RoadSound(this);
+     this.tune = X.createGain(); this.tune.gain.value = 0.34; this.tune.connect(this.buses.Music); this.eng = new Motor(X,this.buses.Engines,this.noise,this.recordings); this.rival = new Motor(X,this.buses.Engines,this.noise,this.recordings); this.tyre=this.#hiss('bandpass',340,.75); this.wind = this.#hiss('bandpass', 700, 0.6); this.rain = this.#hiss('highpass', 2600, 0.3); this.siren = this.#siren();
   }
   set(on) { this.on = on; if (this.x) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.x.currentTime, 0.05); }
-  #engine() {
-    const X = this.x, out = X.createGain(), f = X.createBiquadFilter(), sh = X.createWaveShaper(), c = new Float32Array(257); for (let i = 0; i < 257; i++) c[i] = Math.tanh((i / 128 - 1) * 2.8); sh.curve = c; out.gain.value = 0; f.type = 'lowpass'; f.Q.value = 2; const o = [['sawtooth', 1, 0.5], ['square', 0.5, 0.45], ['sawtooth', 1.505, 0.22]].map(([t, k, v]) => { const q = X.createOscillator(), g = X.createGain(); q.type = t; g.gain.value = v; q.connect(g); g.connect(sh); q.start(); return [q, k]; }); sh.connect(f); f.connect(out); out.connect(this.fx); return { o, f, out };
+  rev() {
+    this.wake();
+    this.revAt=this.x.currentTime;
   }
   #hiss(type, hz, q) { const X = this.x, s = X.createBufferSource(), f = X.createBiquadFilter(), g = X.createGain(); s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.fx); s.start(); return { f, g }; }
   #siren() { const X = this.x, o = X.createOscillator(), l = X.createOscillator(), d = X.createGain(), g = X.createGain(); o.type = 'square'; o.frequency.value = 780; l.frequency.value = 0.55; d.gain.value = 260; l.connect(d); d.connect(o.frequency); g.gain.value = 0; const f = X.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1700; o.connect(f); f.connect(g); g.connect(this.fx); o.start(); l.start(); return g; }
   /** Once a frame. */
-  ride(race, quiet, rainy) {
-    if (!this.x) return; const X = this.x, t = X.currentTime, p = race.player, set = (a, v, k = 0.06) => a.setTargetAtTime(v, t, k), one = (E, r, vol) => { const k = r.v / r.bike.top, gear = Math.min(5, Math.floor(k * 6)), rpm = r.state === 'ride' ? clamp(0.3 + (k * 6 - gear) * 0.55 + gear * 0.05 + (r.rushing ? 0.15 : 0), 0.18, 1.1) : 0.18, hz = (race.time < 0 && r.ctl.gas ? 62 + Math.sin(t * 14) * 14 : 36 + rpm * 92); for (const [o, m] of E.o) set(o.frequency, hz * m, 0.04); set(E.f.frequency, 320 + rpm * 1500 * (r.ctl.gas ? 1 : 0.45)); set(E.out.gain, vol * (r.ctl.gas ? 1 : 0.6)); };
-    one(this.eng, p, quiet ? 0.04 : 0.17); let near = null, d = 60; for (const r of race.riders) if (r !== p && r.state === 'ride' && Math.abs(r.s - p.s) < d) { d = Math.abs(r.s - p.s); near = r; } if (near) one(this.rival, near, quiet ? 0 : 0.09 * (1 - d / 60)); else set(this.rival.out.gain, 0);
+  ride(race, quiet, theme) {
+    if (!this.x) return;
+    const t=this.x.currentTime, p=race.player, rainy=theme.rain;
+    this.road.update(race,quiet,theme);
+    const set=(param,value,k=.06)=>param.setTargetAtTime(value,t,k);
+    const age=t-(this.revAt??-10);
+    const preview=quiet && age>=0 && age<1.7;
+    set(this.tune.gain,preview ? .045 : p.rushing ? .18 : .34,.12);
+    const blip=preview?Math.min(1,age*5)*Math.exp(-Math.max(0,age-.43)*2.9)*.88:0;
+    const gas=preview ? age<.52 : !quiet && !!p.ctl.gas;
+    const free=preview?blip:race.time<0 && gas ? .39+.105*Math.sin(t*10):0;
+    const m=this.eng.run(p,t,gas,preview ? .29:quiet ? .034:p.state==='ride' ? .285:.065,free);
+    if(!quiet && m.shift){
+      this.#puff(245,.9,.18,.086,'lowpass',0,78);
+      this.#puff(1580,1.6,.062,.04);
+    }
+    if(m.lift && (!quiet||preview)) {
+      this.#puff(290,1,.21,.12,'lowpass',.045,64);
+      this.#puff(440,.8,.09,.065,'bandpass',.16,140);
+    }
+    let closest=null,distance=43;
+    if(!quiet)for(const r of race.riders){
+      if(r===p||r.state!=='ride')continue;
+      const d=Math.hypot(r.s-p.s,r.d-p.d);
+      if(d<distance){distance=d;closest=r;}
+    }
+    if(closest){
+      const side=closest.d-p.d, along=closest.s-p.s;
+      const speed=(closest.v-p.v)*along/Math.max(1,distance);
+      this.rival.run(closest,t,!!closest.ctl.gas,.12*(1-distance/43)**2,0,
+        clamp(side/(2+.22*distance),-.94,.94),clamp(340/(340+speed),.84,1.18));
+    }else set(this.rival.out.gain,0);
+    const skid=p.ctl.brake?1:Math.min(1,Math.abs(p.lean)*.85);
+    set(this.tyre.g.gain,quiet||p.air>0||p.state!=='ride'?0:Math.min(1,p.v/32)*(.022+.115*skid));
+    set(this.tyre.f.frequency,210+skid*940+p.v*6);
     set(this.wind.g.gain, quiet ? 0.01 : clamp(p.v / 60, 0, 1.3) ** 2 * 0.17); set(this.wind.f.frequency, 380 + p.v * 14); set(this.rain.g.gain, rainy ? 0.09 : 0, 0.4); const cop = race.riders.find((r) => r.cop && r.state === 'ride'); set(this.siren.gain, cop && !quiet ? 0.075 * clamp(1 - Math.abs(cop.s - p.s) / 170, 0.08, 1) : 0, 0.15);
   }
-  hush() { if (!this.x) return; const t = this.x.currentTime; for (const g of [this.eng.out.gain, this.rival.out.gain, this.wind.g.gain, this.rain.g.gain, this.siren.gain]) g.setTargetAtTime(0, t, 0.1); }
+  hush() { if (!this.x) return;this.road.hush(); const t = this.x.currentTime; for (const g of [this.eng.out.gain, this.tyre.g.gain, this.rival.out.gain, this.wind.g.gain, this.rain.g.gain, this.siren.gain]) g.setTargetAtTime(0, t, 0.1); }
   #puff(hz, q, vol, len, type = 'bandpass', at = 0, end = hz) { const X = this.x, t = X.currentTime + at, s = X.createBufferSource(), f = X.createBiquadFilter(), g = X.createGain(); s.buffer = this.noise; f.type = type; f.frequency.setValueAtTime(hz, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, end), t + len); f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f); f.connect(g); g.connect(this.fx); s.start(t, Math.random()); s.stop(t + len); }
   #tone(a, b, vol, len, type = 'sine', at = 0) { const X = this.x, t = X.currentTime + at, o = X.createOscillator(), g = X.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g); g.connect(this.fx); o.start(t); o.stop(t + len); }
   play(n, v = 1) {
     if (!this.x) return;
+    if(n==='crash'||n==='club'||n==='land')this.recordings.play('impact',this.fx,false,v*(n==='crash' ? .85:.36),n==='land' ? .63:.85+Math.random()*.4);
     ({ swing: () => this.#puff(900, 1.4, 0.16 * v, 0.16, 'bandpass', 0, 300), hit: () => { this.#tone(170, 48, 0.62 * v, 0.17); this.#puff(1500, 0.8, 0.42 * v, 0.08); }, club: () => { this.#tone(210, 60, 0.6 * v, 0.2); this.#puff(2600, 3, 0.5 * v, 0.1); this.#tone(760, 420, 0.13 * v, 0.12, 'triangle'); }, chain: () => { for (let i = 0; i < 5; i++) this.#tone(2100 + Math.random() * 1700, 1500, 0.08 * v, 0.07, 'square', i * 0.022); this.#tone(150, 50, 0.45 * v, 0.15); },
       crash: () => { this.#tone(120, 32, 0.9 * v, 0.42); this.#puff(3200, 0.5, 0.6 * v, 0.5, 'bandpass', 0, 500); for (let i = 0; i < 6; i++) this.#tone(500 + Math.random() * 1900, 260, 0.1 * v, 0.14, 'square', 0.05 + i * 0.09 + Math.random() * 0.05); this.#puff(900, 0.6, 0.24 * v, 1.3, 'bandpass', 0.2, 300); }, near: () => this.#puff(420, 0.9, 0.42 * v, 0.42, 'bandpass', 0, 160), land: () => { this.#tone(95, 40, 0.5 * v, 0.14); this.#puff(500, 1, 0.2 * v, 0.1); }, scrape: () => this.#puff(3800, 2, 0.32 * v, 0.22), beep: () => this.#tone(440, 440, 0.22, 0.16, 'square'), go: () => this.#tone(880, 880, 0.26, 0.5, 'square'), coin: () => { this.#tone(1180, 1180, 0.07, 0.07, 'triangle'); this.#tone(1770, 1770, 0.07, 0.16, 'triangle', 0.05); }, ui: () => this.#tone(520, 700, 0.09, 0.07, 'triangle'), cash: () => [0, 0.07, 0.14].forEach((t, i) => this.#tone(900 + i * 300, 900 + i * 300, 0.1, 0.14, 'triangle', t)), rush: () => this.#puff(300, 0.8, 0.45, 0.7, 'bandpass', 0, 2400), thunder: () => this.#puff(180, 0.5, 0.8, 2.6, 'lowpass', 0.35, 50), good: () => [392, 494, 587, 784].forEach((h, i) => this.#tone(h, h, 0.13, 0.4, 'triangle', i * 0.1)), bad: () => [392, 330, 262].forEach((h, i) => this.#tone(h, h * 0.98, 0.13, 0.45, 'triangle', i * 0.16)) })[n]?.();
   }

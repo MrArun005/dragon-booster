@@ -62,3 +62,58 @@ html.touch, .touch body { -webkit-touch-callout: none; -webkit-tap-highlight-col
 @media (max-height: 480px) { .page h2 { font-size: 32px; } .asked { display: flex; flex-wrap: wrap; gap: 6px 26px; font-size: 18px; } .asked i { width: 24px; height: 24px; font-size: 15px; } .sum { grid-template-columns: repeat(4, auto); font-size: 17px; gap: 3px 26px; margin-top: 10px; } .sum .cash { font-size: 21px; } .touch .sum ~ .go { margin-top: 12px; padding: 9px 24px; } .touch h1 { font-size: 21vh; } .touch .band { margin: 10px 0 14px; } .touch .page .keys { margin-top: 16px; } #intro::before, #intro::after { height: 7vh; } }
 @media (max-width: 600px) and (orientation: portrait) { #combo { top: calc(160px + var(--t)); left: auto; right: calc(10px + var(--r)); margin: 0; } .touch #pop { font-size: 26px !important; top: calc(200px + var(--t)); } .page { background: linear-gradient(0deg, rgba(23, 17, 13, .94) 0, rgba(23, 17, 13, .78) 60%, rgba(23, 17, 13, .35)); } .touch #way { top: calc(66px + var(--t)); left: auto; right: calc(16px + var(--r)); width: 40vw; } .touch #goals { top: calc(58px + var(--t)); max-width: 48vw; } .touch #me { top: calc(112px + var(--t)); } .touch #foe { top: calc(84px + var(--t)); left: auto; right: calc(16px + var(--r)); transform: none; } .touch #radio { top: calc(150px + var(--t)); width: 76vw; } .touch #speed { bottom: calc(222px + var(--b)); } .touch #pads [data-k=kick] { right: calc(20px + var(--r)); bottom: calc(118px + var(--b)); } .touch #goals { top: calc(68px + var(--t)) !important; } .touch #pads [data-k=rush] { right: calc(106px + var(--r)); bottom: calc(104px + var(--b)); } .touch #pads [data-k=brake] { right: calc(118px + var(--r)); bottom: calc(24px + var(--b)); } #rail { width: 164px; } #rail i { left: 52px; } .touch #talk .say { flex-direction: column; align-items: stretch; } .touch #talk svg { width: 110px; } .road button { grid-template-columns: 30px 1fr auto; padding: 10px; font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { .eyes, #pop div { animation-duration: .01s; } }
+
+#talk.closeup .who {display:none}
+.go.road { background:#84e1ce; color:#121921 }
+.dispatch {width:min(375px,90vw)}
+.dispatch .kicker {font-size:19px; letter-spacing:.14em; color:#ffbf41; margin-bottom:10px}
+.dispatch h3 {color:#ffca70; margin-top:20px; font-size:19px}
+.dispatch .loan {display:flex; align-items:center; justify-content:space-between; background:#100f10ba; border:1px solid #fff4; text-align:center}
+.loan button {font-size:40px; width:56px; height:72px; color:#ffbf41; background:#ffffff10}
+.loan button:hover {background:#ffffff36}
+.loan strong {font-size:25px}
+.dispatch small {display:block; font-size:16px; font-weight:400; margin-top:3px}
+.dispatch .go.route {display:block; width:100%; margin:8px 0; padding:10px 19px; text-align:left; font-size:23px}
+.dispatch .go.alt {background:#18171be6; color:#fff; border:1px solid #fff4}
+.dispatch .go:hover,.dispatch .go:focus-visible {outline:2px solid #fff}
+@media (max-width:760px){.page:has(.dispatch){padding-top:35vh;background:linear-gradient(transparent,#100e12ee 42%)}.dispatch{margin:auto}}
+
+.page.workshop{padding:3vh 3vw;background:linear-gradient(90deg,#100f11f7,#18151afb min(435px,42vw),transparent 73%)}
+.workshop section{width:min(435px,43vw);color:#fff3df}
+.workshop header,.workshop nav,.workshop footer,.workshop article,.workshop .actions,.workshop .books,.workshop .swatches,.workshop .measures{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0}
+.workshop header h2{font-size:clamp(29px,3.5vw,46px);margin:7px 0}
+.workshop header b{color:var(--gold);font-size:25px}
+.workshop small{display:block;font-size:14px;opacity:.84}
+.workshop header small{color:#80e6d0;letter-spacing:.12em}
+.workshop button{background:#383338dc;color:#fff3df;flex:1;border:1px solid #fff2;border-radius:5px;padding:10px 7px;font-size:18px;font-weight:700}
+.workshop button:hover:not(:disabled){border-color:var(--gold);filter:brightness(1.2)}
+.workshop button.selected{background:var(--gold);color:var(--ink)}
+.workshop button:disabled{opacity:.59;cursor:default}
+.workshop .measures>div{flex:1;background:#fff1;text-align:center;padding:9px 0}
+.workshop strong{font-size:22px}
+.workshop .fleet{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.workshop .fleet button,.workshop section>button{display:block;text-align:left;padding:10px 13px;width:100%;font-size:20px}
+.workshop section>button{margin:4px 0}
+.workshop button small{margin-top:4px;font-weight:400}
+.workshop .fleet i{float:right;display:block;width:16px;height:16px;border:1px solid #fff9;border-radius:50%}
+.workshop p{font-size:18px;margin:10px 0;line-height:1.25}
+.workshop .note,.workshop article p{font-size:16px;color:#dddad4}
+.workshop .service,.workshop article{background:#242228f7;padding:13px 16px;border-radius:6px}
+.workshop progress{width:100%;accent-color:#75dfbc}
+.workshop .swatches button{padding:6px 1px}
+.workshop .swatches i{display:block;margin:auto;width:24px;height:24px;border-radius:50%}
+.workshop article button{min-width:86px;flex:0}
+.workshop [role=status]{color:#80e6d0;font-size:18px}
+.workshop .damage{color:#ffc660}
+@media(max-width:820px){.page.workshop{padding:32vh 4vw 6vh;background:linear-gradient(transparent 0,#17151af9 33vh)}.workshop section{width:100%}.workshop button{font-size:16px;padding:10px 4px}.workshop .fleet button{font-size:17px}.workshop .swatches{flex-wrap:wrap}}
+
+#mixer{background:#101923;color:#fff;border:1px solid #516171;border-radius:16px;padding:20px;width:min(385px,90vw);max-height:86dvh;overflow:auto;box-shadow:0 16px 60px #0009}
+#mixer::backdrop{background:#020912ad}
+#mixer header,#mixer label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#mixer header{font-size:23px;margin-bottom:10px}
+#mixer label{font:600 15px system-ui;min-height:46px;border-top:1px solid #ffffff1a}
+#mixer input{accent-color:#ffc14b;margin-left:auto;width:46%;height:30px}
+#mixer input[type=checkbox]{width:24px}
+#mixer output{width:44px;text-align:right;font-variant-numeric:tabular-nums}
+#mixer button{font:700 15px system-ui;background:#ffc14b;color:#131a22;border:none;border-radius:7px;padding:9px 15px}
+#mixer footer button{background:#273749;color:white;margin-top:8px}

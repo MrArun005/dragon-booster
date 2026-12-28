@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { brick, carve, disc, egg, join, limb, skin, ss, stack } from './sculpt.js';
 
 /**
- * Four motorcycles. Bodywork and castings are sculpted; pipes, spokes, springs
+ * Eight motorcycles. Bodywork and castings are sculpted; pipes, spokes, springs
  * and cables are swept. Origin on the ground, nose down -Z. Every point carries
  * `surf`: how much of the owner's paint it takes, roughness, metalness.
  */
@@ -52,6 +52,16 @@ function wheel(k, { spokes = 'alloy', color = SATIN, rear = false } = {}) {
   W.turned([[-0.09, 0], [-0.09, 0.024], [-0.062, 0.028], [-0.055, 0.05], [-0.03, 0.036], [0.03, 0.036], [0.055, 0.05], [0.062, 0.028], [0.09, 0.024], [0.09, 0]], [0, 0, 0], ALLOY, BRUSH, 20);
   if (spokes === 'wire') for (let i = 0; i < 28; i++) { const a = i / 28 * 6.2832, b = a + (i % 4 < 2 ? 0.42 : -0.42), s = i % 2 ? 1 : -1; W.pipe([[s * 0.05, Math.cos(a) * 0.045, Math.sin(a) * 0.045], [s * 0.01, Math.cos(b) * 0.21, Math.sin(b) * 0.21]], 0.0027, CHROME, SHINE, 2, 4); }
   else { const N = spokes === 'five' ? 5 : 7; for (let i = 0; i < N; i++) { const a = i / N * 6.2832, at = (r, q) => [0, Math.cos(q) * r, Math.sin(q) * r]; for (const s of N === 5 ? [-0.16, 0.16] : [0]) W.rod(at(0.035, a + s * 2.2), at(0.21, a + s), [[0, 0.0], [0, 0.02], [0.4, 0.0125], [0.85, 0.013], [1, 0.021]], color, [0, 0.32, 0.55], 8); } }
+  // Pinstripes, machined rim shoulders and six valve-side fasteners.
+  if (k<1.5) both(s=>{
+    const x=s*w*.8;
+    W.turned([[x-.002,.239],[x,.246],[x+.002,.239]],[0,0,0],GOLD,BRUSH,52);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      W.turned([[-.006,0],[-.006,.006],[.006,.006],[.006,0]],
+        [s*.056,.039*Math.cos(a),.039*Math.sin(a)],GOLD,BRUSH,6);
+    }
+  });
   /* discs with a ring of holes drawn as dark dots of their own */
   const D = rear ? [1] : [-1, 1]; for (const s of D) { const r = rear ? 0.112 : 0.168, x = s * (w + 0.018); W.turned([[x - 0.0025, r - 0.036], [x - 0.0025, r], [x + 0.0025, r], [x + 0.0025, r - 0.036], [x - 0.0025, r - 0.036]], [0, 0, 0], 0xb9bec6, [0, 0.25, 0.95], 36); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.2832; W.rod([x, Math.cos(a) * 0.036, Math.sin(a) * 0.036], [x, Math.cos(a + 0.35) * (r - 0.034), Math.sin(a + 0.35) * (r - 0.034)], [[0, 0.007], [0.9, 0.0055], [1, 0.009], [1, 0]], 0x1a1b1f, [0, 0.4, 0.6], 6); } if (k < 1.5) for (let i = 0; i < 20; i++) { const a = i / 20 * 6.2832, q = r - 0.011 - (i % 2) * 0.014; W.turned([[-0.0034, 0], [-0.0034, 0.0042], [0.0034, 0.0042], [0.0034, 0]], [x, Math.cos(a) * q, Math.sin(a) * q], 0x0b0c0e, SOFT, 6); } }
   if (rear) { W.turned([[-0.098, 0.03], [-0.098, 0.094], [-0.102, 0.1], [-0.106, 0.094], [-0.106, 0.03]], [0, 0, 0], STEEL, CAST, 30); } return W.done();
@@ -98,10 +108,41 @@ function machine(k, o) {
   if (o.radiator) { W.block([0, 0.55, -0.36], [0.15, 0.13, 0.018], 0.006, 0x17191d, CAST, 0.28); if (k < 1.5) for (let i = 0; i < 9; i++) W.block([0, 0.445 + i * 0.026, -0.383 - (i - 4) * 0.0075], [0.143, 0.002, 0.004], 0, 0x4c525b, CAST, 0.28); }
   /* exhaust */
   for (const p of o.pipes) { W.pipe(p.header, 0.0205, p.color ?? CHROME, p.color ? [0, 0.3, 0.9] : SHINE, 34, 10); if (p.can) W.rod(p.can[0], p.can[1], p.rows, p.canColor ?? CHROME, p.canColor ? [0, 0.35, 0.6] : SHINE, 20); }
+  if (k < 1.5) {
+    for (const {can} of o.pipes) if (can) {
+      const radius=o.classic ? .047:.046;
+      W.rod(...can,[[.45,radius],[.46,radius+.003],[.51,radius+.003],[.52,radius]],STEEL,BRUSH,24);
+      W.rod(...can,[[.95,0],[.96,o.classic ? .022:.026],[.99,o.classic ? .023:.027]],0x09090b,SOFT,24);
+      W.rod(...can,[[.97,.031],[.99,.037],[1.012,.036],[1.012,.027]],o.classic?CHROME:0x907558,SHINE,24);
+    }
+    both(s=>{
+      // Leather tool rolls with brass catches on the vintage twin.
+      if (o.classic) {
+        W.block([s*.165,.683,.677],[.064,.094,.132],.038,0x40231a,SOFT,-.12);
+        W.block([s*.177,.725,.674],[.059,.057,.134],.025,0x603521,SOFT,-.12);
+        for(const z of [.61,.733]){
+          W.pipe([[s*.136,.777,z],[s*.207,.787,z],[s*.237,.754,z],[s*.237,.665,z],[s*.221,.61,z]],.011,0x1f1513,SOFT,10,6);
+          W.block([s*.241,.687,z],[.006,.017,.014],.003,GOLD,BRUSH);
+        }
+      } else {
+        // Twin swept side vanes on the tail, with a contrasting edge.
+        const y=o.tail[0];
+        W.panel([[[.105,y-.114,.43],[.125,y-.067,.43]],[[.142,y-.094,.61],[.149,y-.012,.61]],[[.08,y-.03,.85],[.09,y+.011,.85]]],s,0xffffff,PAINT,{nu:4,nv:10});
+        W.pipe([[s*.126,y-.067,.43],[s*.15,y-.012,.61],[s*.09,y+.012,.85]],.005,GOLD,BRUSH,14,5);
+      }
+    });
+  }
   o.extra?.(W, k);
   W.clay(o.seat, [-0.17, 0.72, -0.02, 0.17, 1.02, 0.92], 0.019, o.seatColor ?? 0x17171a, SOFT); for (const [f, bx, h, c, s] of o.body) typeof bx === 'number' ? f(W) : W.clay(f, bx, h * 1.3, c ?? 0xffffff, s ?? PAINT);
   /* tail light, plate, indicators */
   const [ty, tz] = o.tail; W.egg([0, ty, tz], [0.062, 0.02, 0.02], 0xff2416, [0, 0.12, 0]); W.block([0, ty - 0.125, tz + 0.03], [0.088, 0.052, 0.003], 0.0025, 0xf0e2ac, PLASTIC, -0.3); W.pipe([[0, ty - 0.02, tz - 0.05], [0, ty - 0.09, tz + 0.012]], 0.011, BLACK, PLASTIC, 4, 6); both((s) => { W.pipe([[0, ty - 0.03, tz - 0.03], [s * 0.115, ty - 0.035, tz - 0.02]], 0.005, BLACK, GLOSS, 3, 5); W.egg([s * 0.125, ty - 0.035, tz - 0.018], [0.022, 0.016, 0.022], 0xff8a14, [0, 0.15, 0]); });
+  if (k<1.5) {
+    W.block([0,ty,tz-.004],[.085,.029,.019],.014,BLACK,GLOSS);
+    for(let j=-4;j<=4;j++) W.block([j*.017,ty+.0008*j*j,tz+.02],[.007,.012,.005],.003,0xff2416,[-1,.23,0]);
+    W.block([0,ty-.125,tz+.035],[.091,.056,.004],.003,BLACK,PLASTIC,-.3);
+    W.block([0,ty-.125,tz+.041],[.083,.047,.003],.002,0xddd4af,[-2,.55,0],-.3);
+    both(s=>W.egg([s*.068,ty-.096,tz+.038],[.005,.005,.005],STEEL,BRUSH,8));
+  }
   return W.done();
 }
 
@@ -152,6 +193,46 @@ function sport(o, v) {
 sport(S.kestrel, { n: 0, low: 0.27, vent: 0.09, eye: 0, tail: 0.0 });
 S.tandav = sport({ front: { usd: true, clip: true, fairing: true }, wheel: { spokes: 'seven', color: 0x15161a }, twinspar: true, frame: 0x1b1c20, cover: 0xa87a2a, cyl: [[-0.45, -0.1, 0.3, 0.14]], radiator: true, tail: [1.01, 0.925], fairing: true,
   pipes: [1, -1].map((s) => ({ header: [[s * 0.06, 0.6, -0.28], [s * 0.08, 0.45, -0.37], [s * 0.08, 0.26, -0.26], [s * 0.09, 0.24, 0.0], [s * 0.13, 0.4, 0.28], [s * 0.1, 0.72, 0.5]], can: [[s * 0.095, 0.71, 0.48], [s * 0.11, 0.86, 0.94]], rows: can, color: 0x8a7ab0, canColor: 0xb9bec8 })) }, { n: 0.035, low: 0.235, vent: 0.055, eye: 0.01, tail: 0.02, wings: true });
+// Workshop builds sharing the original four chassis and their attachment points.
+S.bison = {...S.bolt, classic:false, wheel:{spokes:'seven',color:GOLD},
+  frame:0x43372a, engine:0x181a20, cyl:S.marut.cyl, pipes:S.marut.pipes,
+  extra(W){
+    both(s=>{
+      W.pipe([[s*.13,.74,-.32],[s*.255,.61,-.36],[s*.25,.29,-.24],[s*.14,.25,.08]],.024,STEEL,BRUSH);
+      W.block([s*.155,.658,.58],[.05,.092,.15],.035,0xffffff,PAINT,-.14);
+      W.rod([s*.146,.42,.64],[s*.135,.8,.5],[[0,.023],[1,.022]],GOLD,BRUSH);
+    });
+    W.block([0,.99,.735],[.104,.115,.041],.04,BLACK,SOFT,-.21);
+  }};
+S.swift = {...S.kestrel, wheel:{spokes:'seven',color:0xd4dadc}, frame:0xe1e2dc,
+  extra(W){
+    S.kestrel.extra(W);
+    both(s=>{
+      for(let j=0;j<3;j++) W.block([s*.229,.47+j*.038,-.32],[.012,.01,.092],.007,BLACK,GLOSS,-.24);
+      W.pipe([[s*.15,.64,.12],[s*.158,.77,.33],[s*.11,.895,.68]],.015,0xffffff,PAINT);
+    });
+  }};
+S.atlas = {...S.marut, wheel:{spokes:'wire'}, frame:0x1d3028,
+  extra(W){
+    both(s=>{
+      W.pipe([[s*.1,.79,-.3],[s*.242,.69,-.32],[s*.25,.32,-.2],[s*.125,.26,.13]],.016,ALLOY,BRUSH);
+      W.block([s*.21,.741,.658],[.093,.124,.19],.026,0x384247,CAST);
+      W.block([s*.21,.858,.658],[.098,.029,.193],.013,ALLOY,BRUSH);
+      for(const z of [.535,.78]) W.block([s*.303,.739,z],[.008,.132,.014],.006,BLACK,RUBBER);
+      W.block([s*.21,.754,.849],[.065,.017,.006],.004,0xe93c18,[-1,.23,0]);
+      W.egg([s*.155,.795,-.57],[.052,.047,.04],0xffdb75,GLOSS);
+    });
+    W.block([0,1.075,-.523],[.128,.133,.012],.012,0x304858,SHINE,-.35);
+  }};
+S.nova = {...S.tandav, wheel:{spokes:'five',color:0xb79656},frame:0x942030,
+  extra(W){
+    S.tandav.extra(W);
+    both(s=>{
+      for(let j=0;j<2;j++) W.sheet((u,v)=>[s*(.17+.15*u),.65+j*.071-.056*u+.014*Math.sin(v*Math.PI),-.69+.19*v+.08*u],6,8,.01,BLACK,GLOSS);
+      W.pipe([[s*.07,.946,.48],[s*.125,1.035,.72],[s*.101,1.06,.91]],.016,0xffffff,PAINT);
+    });
+    W.block([0,1.058,.898],[.159,.012,.044],.009,0x14171b,GLOSS,.12);
+  }};
 void up;
 
 const MADE = {};
@@ -161,14 +242,14 @@ export { Works, both };
 export const MODELS = Object.keys(S);
 let NAMES = null;
 /** What is written on the side of each. */
-function names() { if (NAMES) return NAMES; const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; [['Bolt', 'italic 700 104px Georgia, serif'], ['KESTREL', 'italic 900 98px "Arial Black", Bahnschrift, sans-serif'], ['MARUT', '800 104px Bahnschrift, sans-serif'], ['TANDAV', 'italic 900 100px "Arial Black", Bahnschrift, sans-serif']].forEach(([t, f], i) => { g.font = f; g.fillText(t, 256, 64 + i * 128, 490); }); NAMES = new THREE.CanvasTexture(c); NAMES.anisotropy = 4; return NAMES; }
+function names() { if (NAMES) return NAMES; const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 512, 1024); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; [['Bolt', 'italic 700 104px Georgia, serif'], ['KESTREL', 'italic 900 98px "Arial Black", Bahnschrift, sans-serif'], ['MARUT', '800 104px Bahnschrift, sans-serif'], ['TANDAV', 'italic 900 100px "Arial Black", Bahnschrift, sans-serif'], ...['BISON','SWIFT','ATLAS','NOVA'].map(n=>[n,'italic 900 100px sans-serif'])].forEach(([t, f], i) => { g.font = f; g.fillText(t, 256, 64 + i * 128, 490); }); NAMES = new THREE.CanvasTexture(c); NAMES.anisotropy = 4; return NAMES; }
 /** One material for all of it. The paint takes the rider's colour and a stripe of `trim` in the machine's own pattern. */
 export function bikeMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0 }); m.onBeforeCompile = (s) => {
-    s.uniforms.names = { value: names() }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color, surf, iTrim; attribute vec4 iPaint; varying vec3 vR, vCol, vS, vN; flat varying vec4 cP; flat varying vec3 cT;').replace('#include <begin_vertex>', 'vR = position; vCol = color; vS = surf; vN = normal; cP = iPaint; cT = iTrim; vec3 transformed = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR, vCol, vS, vN; flat varying vec4 cP; flat varying vec3 cT; uniform sampler2D names; float bR, bM; vec3 glow; float ed(float d){ return smoothstep(.0013, -.0013, d); } float gr(vec3 p){ p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }')
-      .replace('#include <color_fragment>', `{ vec3 c = vCol; bR = vS.y; bM = vS.z; glow = vec3(0.); float x = abs(vR.x), y = vR.y, z = vR.z, w = cP.w, sd = vR.x > 0. ? -1. : 1.;
-          vec4 R = w < .5 ? vec4(-.17, .905, .2, 0.) : w < 1.5 ? vec4(-.225, .475, .235, -.42) : w < 2.5 ? vec4(-.2, .93, .22, 0.) : vec4(-.225, .475, .225, -.42); vec2 q2 = vec2((z - R.x), y - R.y - (z - R.x) * -R.w); vec2 uv = vec2(sd * q2.x / R.z + .5, q2.y / (R.z * .25) + .5); float ink = 0.; if (true) { vec2 g = clamp(uv, 0., 1.); ink = texture2D(names, vec2(g.x, (g.y + 3. - floor(w + .5)) * .25)).r; if (uv != g) ink = 0.; }
+    s.uniforms.names = { value: names() }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iWear; varying float vWear; attribute vec3 color, surf, iTrim; attribute vec4 iPaint; varying vec3 vR, vCol, vS, vN; flat varying vec4 cP; flat varying vec3 cT;').replace('#include <begin_vertex>', 'vWear=iWear; vR = position; vCol = color; vS = surf; vN = normal; cP = iPaint; cT = iTrim; vec3 transformed = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR, vCol, vS, vN; flat varying vec4 cP; flat varying vec3 cT; varying float vWear; uniform sampler2D names; float bR, bM; vec3 glow; float ed(float d){ return smoothstep(.0013, -.0013, d); } float gr(vec3 p){ p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }')
+      .replace('#include <color_fragment>', `{ vec3 c = vCol; bR = vS.y; bM = vS.z; glow = vec3(0.); float x = abs(vR.x), y = vR.y, z = vR.z, w = mod(cP.w,4.), sd = vR.x > 0. ? -1. : 1.;
+          vec4 R = w < .5 ? vec4(-.17, .905, .2, 0.) : w < 1.5 ? vec4(-.225, .475, .235, -.42) : w < 2.5 ? vec4(-.2, .93, .22, 0.) : vec4(-.225, .475, .225, -.42); vec2 q2 = vec2((z - R.x), y - R.y - (z - R.x) * -R.w); vec2 uv = vec2(sd * q2.x / R.z + .5, q2.y / (R.z * .25) + .5); float ink = 0.; if (true) { vec2 g = clamp(uv, 0., 1.); ink = texture2D(names, vec2(g.x, (g.y + 7. - floor(cP.w + .5)) * .125)).r; if (uv != g) ink = 0.; }
           if (vS.x > .5) { c = cP.rgb; bR = .2; bM = .3; float fl = gr(floor(vR * 900.)); c *= .9 + .22 * fl;
           if (w < .5) { if (y > .7 && z < .2) { float r = length(vec2((z + .17) * .5, y - .9)); c = mix(c, vec3(.55, .56, .58), ed(max(y - .865 + z * .06, -z - .36)) * .0); c = mix(c, cT, ed(abs(y - .845 - (z + .17) * (z + .17) * .8) - .0028)); c = mix(c, cT, ed(abs(x - .03) - .0025)); } if (y < .75 && z > -.05 && z < .4) c = mix(c, cT, ed(abs(y - .6) - .002)); if (z > .4) c = mix(c, cT, ed(abs(x - .055) - .0025)); c = mix(c, cT, ink); }
           else if (w < 1.5 || w > 2.5) { bool v2 = w > 2.; if (z < -.3 && y > .68) { float q = y - .71 - (z + .95) * .33; c = mix(c, vec3(.012), ed(q)); c = mix(c, cT, ed(abs(q - .007) - .0045)); } if (y < .68 && z < .25) { float q = y - .33 + (z + .1) * .42; c = mix(c, vec3(.012), ed(q)); c = mix(c, cT, ed(abs(q - .02) - .006)); if (v2) c = mix(c, vec3(.012), ed(abs(q - .16) - .02)); c = mix(c, cT, ink); } if (z > .4) c = mix(c, vec3(.012), ed(y - .9 - (z - .5) * .3)); if (z > -.42 && z < .15 && y > .72 && x < .2) { c = mix(c, vec3(.012), ed(x - .045) * step(.9, y)); c = mix(c, cT, ed(abs(x - .05) - .003) * step(.9, y)); }
@@ -176,6 +257,19 @@ export function bikeMaterial() {
           else { c = mix(c, vec3(.014), ed(x - .058) * step(.8, y)); c = mix(c, cT, ed(abs(x - .064) - .003) * step(.8, y)); if (y < .5) c = vec3(.014); if (y < .8 && z < 0.) c = mix(c, cT, ed(abs(y - .665 - z * .1) - .003)); c = mix(c, cT, ink * step(.8, y)); } }
           else if (vS.y > .85 && vS.z < .01 && y > -.4 && length(vec2(y, z)) > .2 && length(vec2(y, z)) < .34 && x < .1) { /* tyre: grooves on the crown, wear in the middle */
             float a = atan(z, y), r = length(vec2(y, z)); if (r > .285) { float t = fract(a * 4.456 + x * 7.), g = ed((abs(t - .5) - .045) * .05) * step(.012, x) * step(x, .058); t = fract(a * 4.456 + .5 - x * 5.); g = max(g, ed((abs(t - .5) - .03) * .05) * step(.03, x)); c *= 1. - .75 * g; bR = mix(.72, .95, g); c *= 1. + .35 * smoothstep(.02, .0, x); } else { float l = abs(fract(r * 160.) - .5); c *= .9 + .25 * l; } }
+          if(vS.x< -1.5){
+            float base=w<.5?.86:w<1.5?.985:w<2.5?.925:1.01;
+            vec2 p=vec2(vR.x,y-base+.125);
+            // Stencilled 07 and two vertical race stripes.
+            float ring=abs(length(vec2(p.x+.024,p.y*.76))-.017)-.004;
+            float seven=min(max(abs(p.x-.024)-.018,abs(p.y-.021)-.004),max(abs(p.x-.024-p.y*.5)-.005,abs(p.y)-.023));
+            c=mix(c,vec3(.008),ed(min(ring,seven))); if(x>.055)c=cP.rgb;
+          }else if(vS.x<-.5) glow=vec3(1.,.02,.003)*1.65;
+          if(vWear>0. && vS.x>.5 && x>.075) {
+            float mark=gr(floor(vec3(vR.x*16.,(y+z*.31)*390.,z*11.)));
+            float scratch=smoothstep(.96-vWear*.26,1.,mark);
+            c=mix(c,vec3(.42,.4,.37),scratch); bR+=.28*scratch;
+          }
           float dirt = smoothstep(.62, .2, y) * step(.0, y) * (.35 + .65 * gr(floor(vR * 260.))) * .32; c = mix(c, vec3(.10, .085, .065), dirt * (vS.z > .8 ? .35 : .6)); bR = mix(bR, .8, dirt * .5);
         diffuseColor.rgb = c; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = bR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = bM;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += glow;');
   }; return m;
@@ -183,13 +277,13 @@ export function bikeMaterial() {
 /** Every bike of a race. Only the machines that are riding are built. */
 export class Garage {
   constructor(scene, ids, most) {
-    this.mat = bikeMaterial(); this.sets = {}; for (const id of new Set(ids.map((x) => (S[x] ? x : 'bolt')))) this.sets[id] = [false, true].map((far) => { const P = bikeParts(id, far), o = {}; for (const k in P) { const g = new THREE.InstancedBufferGeometry(); g.index = P[k].index; for (const a in P[k].attributes) g.setAttribute(a, P[k].attributes[a]); for (const [a, z] of [['iPaint', 4], ['iTrim', 3]]) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(most * z), z).setUsage(THREE.DynamicDrawUsage)); const I = new THREE.InstancedMesh(g, this.mat, most); I.count = 0; I.frustumCulled = false; I.castShadow = !far; I.receiveShadow = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(I); o[k] = I; } return o; });
+    this.mat = bikeMaterial(); this.sets = {}; for (const id of new Set(ids.map((x) => (S[x] ? x : 'bolt')))) this.sets[id] = [false, true].map((far) => { const P = bikeParts(id, far), o = {}; for (const k in P) { const g = new THREE.InstancedBufferGeometry(); g.index = P[k].index; for (const a in P[k].attributes) g.setAttribute(a, P[k].attributes[a]); for (const [a, z] of [['iPaint', 4], ['iTrim', 3], ['iWear',1]]) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(most * z), z).setUsage(THREE.DynamicDrawUsage)); const I = new THREE.InstancedMesh(g, this.mat, most); I.count = 0; I.frustumCulled = false; I.castShadow = !far; I.receiveShadow = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(I); o[k] = I; } return o; });
   }
   begin() { for (const id in this.sets) for (const o of this.sets[id]) for (const k in o) o[k].count = 0; }
-  draw(bike, look, lod, body, fork, front, rear) { const id = this.sets[bike.id] ? bike.id : Object.keys(this.sets)[0], o = this.sets[id][lod], style = MODELS.indexOf(id), m = { body, fork, front, rear }; for (const k in o) { const I = o[k], i = I.count++; I.setMatrixAt(i, m[k]); C.set(bike.paint).multiplyScalar(0.72); I.geometry.attributes.iPaint.setXYZW(i, C.r, C.g, C.b, style); C.set(look.trim ?? 0xffffff); if (bike.paint === look.trim) C.set(look.jacket); I.geometry.attributes.iTrim.setXYZ(i, C.r, C.g, C.b); } }
-  end() { for (const id in this.sets) for (const o of this.sets[id]) for (const k in o) { const I = o[k]; I.visible = I.count > 0; if (!I.count) continue; I.geometry.instanceCount = I.count; I.instanceMatrix.needsUpdate = true; I.geometry.attributes.iPaint.needsUpdate = I.geometry.attributes.iTrim.needsUpdate = true; } }
+  draw(bike, look, lod, body, fork, front, rear) { const id = this.sets[bike.id] ? bike.id : Object.keys(this.sets)[0], o = this.sets[id][lod], style = MODELS.indexOf(id), m = { body, fork, front, rear }; for (const k in o) { const I = o[k], i = I.count++; I.setMatrixAt(i, m[k]); I.geometry.attributes.iWear.setX(i,(bike.wear||0)/100); C.set(bike.paint).multiplyScalar(0.72); I.geometry.attributes.iPaint.setXYZW(i, C.r, C.g, C.b, style); C.set(look.trim ?? 0xffffff); if (bike.paint === look.trim) C.set(look.jacket); I.geometry.attributes.iTrim.setXYZ(i, C.r, C.g, C.b); } }
+  end() { for (const id in this.sets) for (const o of this.sets[id]) for (const k in o) { const I = o[k]; I.visible = I.count > 0; if (!I.count) continue; I.geometry.instanceCount = I.count; I.instanceMatrix.needsUpdate = true; I.geometry.attributes.iWear.needsUpdate = I.geometry.attributes.iPaint.needsUpdate = I.geometry.attributes.iTrim.needsUpdate = true; } }
 }
 /** For the model viewer. */
 export function showBike(scene, id, x, trim = 0xffffff, far = false) {
-  const n = MODELS[id], paint = [0x9c1d14, 0x1552b0, 0x3a4048, 0x3b1478][id], P = bikeParts(n, far), mat = bikeMaterial(); let tri = 0; for (const [k, z, y] of [['body', 0, 0], ['fork', 0, 0], ['front', AXLE.front, WHEEL], ['rear', AXLE.rear, WHEEL]]) { const g = new THREE.InstancedBufferGeometry(); g.index = P[k].index; for (const a in P[k].attributes) g.setAttribute(a, P[k].attributes[a]); C.set(paint); g.setAttribute('iPaint', new THREE.InstancedBufferAttribute(new Float32Array([C.r, C.g, C.b, id]), 4)); C.set(trim); g.setAttribute('iTrim', new THREE.InstancedBufferAttribute(new Float32Array([C.r, C.g, C.b]), 3)); g.instanceCount = 1; const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = true; m.frustumCulled = false; scene.add(m); tri += g.index.count / 3; if (k === 'body') console.log(n, k, g.index.count / 3); } return tri;
+  const n = MODELS[id], paint = [0x9c1d14, 0x1552b0, 0x3a4048, 0x3b1478,0xe47125,0x00ac9a,0x789a42,0xee244d][id], P = bikeParts(n, far), mat = bikeMaterial(); let tri = 0; for (const [k, z, y] of [['body', 0, 0], ['fork', 0, 0], ['front', AXLE.front, WHEEL], ['rear', AXLE.rear, WHEEL]]) { const g = new THREE.InstancedBufferGeometry(); g.index = P[k].index; for (const a in P[k].attributes) g.setAttribute(a, P[k].attributes[a]); C.set(paint); g.setAttribute('iWear', new THREE.InstancedBufferAttribute(new Float32Array(1),1)); g.setAttribute('iPaint', new THREE.InstancedBufferAttribute(new Float32Array([C.r, C.g, C.b, id]), 4)); C.set(trim); g.setAttribute('iTrim', new THREE.InstancedBufferAttribute(new Float32Array([C.r, C.g, C.b]), 3)); g.instanceCount = 1; const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = true; m.frustumCulled = false; scene.add(m); tri += g.index.count / 3; if (k === 'body') console.log(n, k, g.index.count / 3); } return tri;
 }
