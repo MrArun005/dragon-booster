@@ -1,0 +1,95 @@
+import * as THREE from 'three';
+import './ui/style.css';
+import { Audio } from './audio.js';
+import { Input } from './input.js';
+import { Save } from './save.js';
+import { View } from './render/view.js';
+import { Post } from './render/post.js';
+import { Hud, Pages, Talk } from './ui/ui.js';
+import { buildRace } from './story/build.js';
+import { CHAPTERS } from './story/chapters.js';
+import { damp } from './core/math.js';
+
+const q = new URLSearchParams(location.search), canvas = document.getElementById('gl'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+const save = new Save(), audio = new Audio(save.data.sound), input = new Input(), hud = new Hud(), talk = new Talk(audio), pages = new Pages(audio), fade = document.getElementById('fade'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let race = null, view = null, state = 'menu', slow = 1, slowT = 0, talked = new Set(), chapter = null, ended = null, bot = q.has('bot');
+
+/* ---------------------------------------------- the picture, as big as the machine can draw smoothly */
+const post = new Post(renderer), phone = input.touch, LEVELS = [1.35, 1.1, 0.9, 0.75, 0.62], /* a phone has many tiny pixels: count millions of them instead */ MILLIONS = [1.5, 1.05, 0.75, 0.52, 0.38], EXTRAS = phone ? [0, 1, 1, 2, 2] : [0, 0, 1, 1, 2]; let level = 1; const frames = [];
+function size() { const d = devicePixelRatio, r = phone ? Math.sqrt(MILLIONS[level] * 1e6 / Math.max(1e4, innerWidth * innerHeight)) : d >= 1 ? LEVELS[level] : LEVELS[level] * d; post.quality = EXTRAS[level]; renderer.setPixelRatio(Math.min(r, Math.max(1, d))); renderer.setSize(Math.max(4, innerWidth), Math.max(4, innerHeight), false); }
+/** Slower than 48 a second: draw fewer pixels. If that changes nothing it was not the drawing (a browser saving battery holds every page at 30), so the sharp picture comes back and stays. */
+let tried = null, settled = false;
+function watch(ms) {
+  if (settled || ms > 250) return; frames.push(ms); if (frames.length < 75) return; const m = frames.sort((a, b) => a - b)[37]; frames.length = 0;
+  if (tried && m > tried.m * 0.9) { level = tried.level; settled = true; return size(); }
+  if (m > 21 && level < LEVELS.length - 1) { tried = { m, level }; level = Math.min(LEVELS.length - 1, level + (m > 30 ? 2 : 1)); size(); } else tried = null;
+}
+addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250)); size();
+
+/* ------------------------------------------------------------------- races */
+function load(ch, seed = 0) { view?.dispose(); chapter = ch; race = buildRace(ch, { bikeId: save.data.bike, parts: save.parts, seed }); view = new View(renderer, race, { post, lite: phone }); view.world.onThunder = () => audio.play('thunder'); talked = new Set(); ended = null; slow = 1; slowT = 0; frames.length = 0; view.update(0, 0.016); }
+/** The browser may take the graphics card away when memory runs short. When it gives it back, the place is built again around the same race. */
+let held = null;
+canvas.addEventListener('webglcontextlost', () => { if (state !== 'load') held = state; state = 'load'; });
+canvas.addEventListener('webglcontextrestored', async () => { if (!race) return; fade.textContent = 'One moment'; fade.classList.add('on'); const { mode, star, dist, camP, camL, fov } = view; view = new View(renderer, race, { post, lite: phone }); view.world.onThunder = () => audio.play('thunder'); Object.assign(view, { mode, star, dist, camP, camL, fov, first: false }); size(); await ready(); state = held ?? state; held = null; fade.classList.remove('on'); });
+async function black(f, text = '') { fade.textContent = text; fade.classList.add('on'); await wait(340); f(); await ready(); await wait(60); fade.classList.remove('on'); }
+/** Shaders are compiled off to the side, behind the curtain, so that nothing stops once it opens. */
+async function ready() { const was = state; state = 'load'; for (const o of [view.scene]) o.traverse((x) => { if (x.isMesh) { x.userData.v = x.visible; x.visible = true; } }); try { renderer.setRenderTarget(post.target); const going = renderer.compileAsync(view.scene, view.cam); renderer.setRenderTarget(null); await going; } catch { /* it will compile when it is drawn */ } view.scene.traverse((x) => { if (x.isMesh) x.visible = x.userData.v; }); state = was; last = performance.now(); }
+const line = (on) => { for (const t of chapter.talk ?? []) if (t[0] === on && !talked.has(t)) { talked.add(t); hud.radio(t[1], t[2]); return; } };
+
+const buzz = (p) => { try { if (phone) navigator.vibrate?.(p); } catch { /* not allowed here */ } };
+function events() {
+  const p = race.player; for (const e of race.events) {
+    const mine = e.r === p, far = e.r ? Math.abs(e.r.s - p.s) : 0, v = Math.max(0, 1 - far / 70); view.event(e);
+    if (e.type === 'count') { hud.count(e.n || 'GO!'); audio.play(e.n ? 'beep' : 'go'); if (!e.n) setTimeout(() => hud.count(''), 750); }
+    if (e.type === 'swing') audio.play('swing', v); if (e.type === 'hit') { audio.play(e.kind === 'club' || e.kind === 'chain' ? e.kind : 'hit', v); if (e.o === p) { hud.hurt(); buzz(45); } else if (mine) buzz(18); if (mine) slowT = Math.max(slowT, 0.045); }
+    if (e.type === 'crash') { audio.play('crash', mine ? 1 : v * 0.7); if (mine) { slowT = 0.5; buzz(160); line('crash'); if (e.why === 'car') hud.pop('CRASH!'); } }
+    if (e.type === 'down' && mine) { slowT = view.takedown(e.o) ? 0.95 : 0.6; hud.pop(`<em>${e.o.name}</em> IS OFF!`); buzz([30, 40, 60]); line('down'); }
+    if (e.type === 'near') { audio.play('near'); hud.pop('CLOSE!'); } if (e.type === 'air') hud.pop(`AIR ${e.air.toFixed(1)} s`); if (e.type === 'land' && mine) audio.play('land', Math.min(1, e.hard / 9)); if (e.type === 'scrape' && v > 0.4) audio.play('scrape', v);
+    if (e.type === 'steal') { if (mine) { hud.pop(`YOU TOOK THE <em>${e.weapon.toUpperCase()}</em>`); line('steal'); } else if (e.o === p) hud.pop('THEY TOOK IT!'); } if (e.type === 'siren') line('siren'); if (e.type === 'lost') line('lost');
+    if (e.type === 'over') { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY' }[e.why] ?? `${e.place}. NOT ENOUGH`); }
+  } race.events.length = 0; for (const t of chapter.talk ?? []) if (typeof t[0] === 'number' && !talked.has(t) && race.running && race.progress >= t[0]) line(t[0]);
+}
+
+renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
+let last = performance.now(), rushed = false;
+function frame(now) {
+  requestAnimationFrame(frame); const ms = Math.max(0, now - last), real = Math.min(0.1, ms / 1000); last = now; if (!view || state === 'pause' || state === 'load' || document.hidden) return; if (state === 'race') watch(ms);
+  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = real * slow; race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; view.update(dt, real); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme.rain); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
+  else { view.update(real, real); audio.ride(race, true, view.theme.rain); }
+}
+
+let settle = null; const finish = (o) => settle?.(o);
+/** The race is shown before it is ridden. Any press goes straight to the lights. */
+async function intro(ch) { const e = document.createElement('div'); e.id = 'intro'; e.innerHTML = '<div><h2></h2><p></p></div>'; e.querySelector('h2').textContent = ch.title; e.querySelector('p').textContent = `${ch.place}. ${ch.hour}.`; document.body.append(e); view.mode = 'intro'; view.introT = 0; view.shotN = -1; state = 'intro'; audio.music(view.theme.night ? 'night' : 'race'); await new Promise((ok) => { const t0 = performance.now(), go = () => { removeEventListener('keydown', key); removeEventListener('pointerdown', key); clearInterval(i); ok(); }, key = () => { if (performance.now() - t0 > 350) go(); }, i = setInterval(() => { if (view.introT > 5.2) go(); }, 30); addEventListener('keydown', key); addEventListener('pointerdown', key); }); e.classList.add('off'); setTimeout(() => e.remove(), 400); }
+/** One go at a race. Resolves with how it went, or 'again' / 'garage' from the pause page. */
+async function run(ch, seed) { load(ch, seed); view.mode = 'chase'; view.first = true; if (!seed && !bot || q.has('intro')) await intro(ch); view.mode = 'chase'; state = 'race'; hud.show(true); hud.was = {}; input.show(true); audio.music(view.theme.night ? 'night' : 'race'); const out = await new Promise((ok) => { settle = ok; }); settle = null; hud.show(false); input.show(false); state = 'menu'; audio.hush(); return out; }
+async function pause() { if (state !== 'race') return; state = 'pause'; input.show(false); audio.hush(); const c = await pages.pause(); if (c === 'on') { state = 'race'; input.show(true); last = performance.now(); } else settle?.(c); }
+addEventListener('keydown', (e) => { audio.wake(); if (talk.on) { if (e.code === 'Escape') talk.skip(); else if (['Space', 'Enter', 'KeyJ'].includes(e.code)) { e.preventDefault(); talk.next(); } return; } if (e.code === 'KeyP' || e.code === 'Escape') pause(); if (e.code === 'KeyM') { save.data.sound = !audio.on; audio.set(save.data.sound); save.write(); } });
+input.onPause = pause; if (phone) addEventListener('click', (e) => { if (e.target.closest?.('.go, .now, [data-go]')) input.wide(); }); addEventListener('pointerdown', () => audio.wake()); document.addEventListener('visibilitychange', () => { if (document.hidden && !bot) pause(); });
+
+async function speak(lines, title, place) { state = 'talk'; view.mode = 'talk'; view.cut = true; audio.music('talk'); await talk.run(lines, { title, place, onLine: (w) => { const r = race.riders.find((x) => x.who === w); view.star = r ?? race.player; view.dist = r && r !== race.player ? 3.4 : 4.2; view.cut = true; view.orbit = (view.orbit ?? 0) + 1.7; } }); state = 'menu'; }
+/** A chapter from its first line to its last. */
+async function play(i) {
+  const ch = CHAPTERS[i]; let go = 0; await black(() => load(ch), ch.title); await speak(ch.before, ch.title, `${ch.place}. ${ch.hour}.`);
+  for (;;) {
+    const over = await run(ch, go++); if (over === 'garage') return 'garage'; if (over === 'again') continue;
+    const pay = save.finish(i, over); view.mode = 'talk'; view.star = race.player; view.cut = true; audio.music('menu'); const c = await pages.result(over, pay, ch, race);
+    if (c === 'again') { if (!over.won && ch.lost) await speak(ch.lost, '', ''); continue; } if (c === 'garage') return 'garage';
+    await speak(ch.after, '', ''); return pay.first && i === CHAPTERS.length - 1 ? 'end' : 'garage';
+  }
+}
+/** A race with no story: any road, no conditions but the first three places. */
+async function free() { const base = CHAPTERS[Math.floor(Math.random() * CHAPTERS.length)], ch = { ...base, id: 'free', title: 'Quick race', seed: 1 + Math.floor(Math.random() * 9999), goal: { place: 3 }, field: 9, armed: 3, rivals: [], talk: [], cops: Math.random() < 0.5 ? [0.3] : [], prize: 1200, length: 3600 }; for (;;) { const over = await run(ch, 0); if (over === 'garage') return; if (over === 'again') continue; const pay = save.finish(-1, over, ch); view.mode = 'talk'; view.star = race.player; view.cut = true; if (await pages.result(over, pay, ch, race) !== 'again') return; } }
+
+let warm = false;
+async function main() {
+  requestAnimationFrame(frame); const only = q.get('chapter'); if (only !== null) { save.store = null; fade.textContent = 'Warming the engine'; await wait(30); load(CHAPTERS[+only]); await ready(); fade.classList.remove('on'); for (;;) await run(CHAPTERS[+only], 0); }
+  for (;;) {
+    load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { fade.textContent = 'Warming the engine'; await wait(30); await ready(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = await pages.title(save); audio.wake(); audio.music('menu');
+    if (c === 'new') { if (await pages.sure() !== 'yes') continue; save.reset(); } if (c === 'free') { await black(() => {}, 'Quick race'); await free(); continue; } if (c !== 'free' && save.data.chapter === 0) { if (await play(0) === 'garage' && save.data.chapter === 0) continue; }
+    for (;;) { view.mode = 'talk'; view.star = race.player; audio.music('menu'); const g = await pages.garage(save); if (g === 'back') break; if (await play(+g) === 'end') await pages.end(save); }
+  }
+}
+window.__bike = { post,  get race() { return race; }, get view() { return view; }, get state() { return state; }, get level() { return level; }, renderer, save }; main();
