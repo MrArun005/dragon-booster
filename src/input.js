@@ -5,7 +5,7 @@ export class Input {
   constructor() {
     this.held = {}; this.edge = {}; this.steer = 0; this.pad = {}; this.active = false; this.touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'); this.thumb = null;
     addEventListener('keydown', (e) => { if (this.active && (KEYS[e.code] || HIT[e.code])) e.preventDefault(); if (KEYS[e.code]) this.held[KEYS[e.code]] = 1; if (HIT[e.code] && !e.repeat) this.edge[HIT[e.code]] = true; }); addEventListener('keyup', (e) => { if (KEYS[e.code]) this.held[KEYS[e.code]] = 0; }); addEventListener('blur', () => { this.held = {}; this.#lift(); });
-    if (this.touch) this.#thumbs();
+    if (this.touch) { this.#thumbs(); const e = document.createElement('div'); e.id = 'sideways'; e.innerHTML = '<i></i>Turn your phone sideways: bigger view'; document.body.append(e); document.documentElement.classList.add('resting'); }
   }
   /** The left half steers: put a thumb down anywhere and slide it, a little for a little. The right thumb fights. The throttle is always open. */
   #thumbs() {
@@ -18,7 +18,7 @@ export class Input {
     w.querySelector('#hold').addEventListener('click', () => this.onPause?.()); addEventListener('contextmenu', (e) => e.preventDefault()); /* Safari pinches and double-taps to zoom unless told not to */ for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
   }
   #lift() { this.thumb = null; if (this.rail) { this.rail.style.cssText = ''; this.rail.classList.remove('on'); this.rail.firstChild.style.transform = ''; } }
-  show(on) { this.active = on; this.edge = {}; if (!on) { this.held = {}; this.#lift(); for (const b of this.pads?.querySelectorAll('.on') ?? []) b.classList.remove('on'); } this.pads?.classList.toggle('hide', !on); }
+  show(on) { document.documentElement.classList.toggle('resting', !on); this.active = on; this.edge = {}; if (!on) { this.held = {}; this.#lift(); for (const b of this.pads?.querySelectorAll('.on') ?? []) b.classList.remove('on'); } this.pads?.classList.toggle('hide', !on); }
   /** On a phone, fill the screen and turn it sideways where the browser lets us. Only works from a tap. */
   async wide() { if (!this.touch || document.fullscreenElement) return; try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* it plays in any shape */ } }
   /** The Rush button glows when there is something to spend. */

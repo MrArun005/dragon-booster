@@ -1,0 +1,1 @@
+{ "name": "Dragon Booster", "short_name": "Dragon Booster", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#17110d", "theme_color": "#17110d", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }] }
