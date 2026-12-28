@@ -13,12 +13,14 @@ export const BLOWS = {
 export const CARS = {
   hatch: { l: 3.8, w: 1.7, h: 1.45 }, sedan: { l: 4.5, w: 1.8, h: 1.4 }, rick: { l: 2.7, w: 1.35, h: 1.75 }, truck: { l: 8.4, w: 2.45, h: 3.4 }, bus: { l: 10.4, w: 2.5, h: 3.1 }, cow: { l: 2.1, w: 0.8, h: 1.4 },
 };
+/** Thumbs are not fists: what the player is given in a fight. Harder hits, a longer arm (`ahead` and `aside`, metres), a swing that keeps you beside the one you swung at for `hold` seconds, and rivals who stay hurt for `sore` seconds. */
+export const HELP = { harm: 1.75, ahead: 2.4, aside: 0.4, shove: 0.55, hold: 1.2, sore: 7 };
 export const RUN = 6.4, SAFE = 2.2;
 const GRID = 3.4;
 
 export function makeRider(o) {
   return { name: '?', human: false, cop: false, look: {}, fight: 0.3, pace: 48, weapon: null, ...o,
-    s: 0, d: 0, v: 0, psi: 0, lean: 0, alt: 0, vy: 0, air: 0, push: 0, state: 'ride', t: 0, max: o.hp ?? o.bike.tough, hp: o.hp ?? o.bike.tough, attack: null, cool: 0, stun: 0, flinch: 0, rush: 0, rushing: false, safe: 0,
+    s: 0, d: 0, v: 0, psi: 0, lean: 0, alt: 0, vy: 0, air: 0, push: 0, state: 'ride', t: 0, max: o.hp ?? o.bike.tough, hp: o.hp ?? o.bike.tough, attack: null, grab: null, grabT: 0, cool: 0, stun: 0, flinch: 0, rush: 0, rushing: false, safe: 0,
     downs: 0, falls: 0, lastHitBy: null, lastHitT: -9, place: 0, doneT: null, bikeS: 0, bikeD: 0, bikeV: 0,
     ctl: { steer: 0, gas: 0, brake: 0, punch: false, kick: false, rush: false }, mind: { t: 0, line: 0, like: 0, foe: null, stuck: false } };
 }
@@ -64,6 +66,9 @@ export class Race {
       a = live && !stun ? c.gas * pull * Math.max(0, 1 - k * k * k) : 0; if (k > 1) a -= (off ? 20 : 5) * Math.min(1, (k - 1) * 4);
       a -= (live ? c.brake : 0) * 19 + (c.gas && live ? 0 : 1.6 + r.v * 0.035) + T.grade(r.s) * G * 0.45; if (!live && this.running) a -= r.v > 22 ? 6 : 0;
     }
+    /* a swing holds you beside them, until you brake, boost or steer away */
+    const o = r.grab; if (o && ((r.grabT -= dt) <= 0 || !live || o.state !== 'ride' || c.brake || r.rushing || Math.abs(o.s - r.s) > 5 || Math.abs(o.d - r.d) > 3.2)) r.grab = null;
+    else if (o) { const side = Math.sign(o.d - r.d) || 1; if (r.air <= 0) a = clamp((o.v - r.v) * 3 + (o.s - r.s) * 4, -14, 12); if (c.steer * side > -0.3) r.d += clamp(o.d - side * 1.2 - r.d, -1, 1) * 2.2 * dt; }
     r.v = Math.max(0, r.v + a * dt); if (!this.running) r.v = 0;
     /* steering: a yaw rate limited by grip; the road bending under you wants part of it back */
     const v = r.v, bend = T.bend(r.s), steer = this.running && !stun ? (r.doneT === null ? c.steer : clamp((-3 - r.d) * 0.05 - r.psi * 4, -0.5, 0.5)) : 0, hold = r.air > 0 ? 0.15 : 1;
@@ -83,13 +88,13 @@ export class Race {
   strike(r, kind) {
     if (r.attack || r.state !== 'ride' || r.stun > 0 || r.doneT !== null || !this.running) return false;
     let best = null, bd = 1e9; for (const o of this.riders) if (o !== r && o.state === 'ride') { const q = Math.abs(o.s - r.s) * 1.2 + Math.abs(o.d - r.d); if (Math.abs(o.s - r.s) < 4 && q < bd) { bd = q; best = o; } }
-    const blow = kind === 'punch' && r.weapon ? r.weapon : kind; r.attack = { kind: blow, side: best ? Math.sign(best.d - r.d) || 1 : r.ctl.steer < 0 ? -1 : 1, t: 0, done: false }; this.say('swing', { r, kind: blow }); return true;
+    const blow = kind === 'punch' && r.weapon ? r.weapon : kind; r.attack = { kind: blow, side: best ? Math.sign(best.d - r.d) || 1 : r.ctl.steer < 0 ? -1 : 1, t: 0, done: false }; if (r.human && best) { r.grab = best; r.grabT = HELP.hold; } this.say('swing', { r, kind: blow }); return true;
   }
   #fight(r, dt) {
     const A = r.attack; if (!A) return; const B = BLOWS[A.kind]; A.t += dt;
     if (!A.done && A.t >= B.hit) {
       A.done = true; let hit = null, bd = 1e9;
-      for (const o of this.riders) { if (o === r || o.state !== 'ride' || o.safe > 0 || o.cop && r.cop) continue; const ds = Math.abs(o.s - r.s), dd = (o.d - r.d) * A.side; if (ds < 1.75 && dd > 0.1 && dd < B.reach && Math.abs(o.alt - r.alt) < 1.2 && dd < bd) { bd = dd; hit = o; } }
+      for (const o of this.riders) { if (o === r || o.state !== 'ride' || o.safe > 0 || o.cop && r.cop) continue; const ds = Math.abs(o.s - r.s), dd = (o.d - r.d) * A.side; if (ds < (r.human ? HELP.ahead : 1.75) && dd > 0.1 && dd < B.reach + (r.human ? HELP.aside : 0) && Math.abs(o.alt - r.alt) < 1.2 && dd < bd) { bd = dd; hit = o; } }
       if (hit) this.#land(r, hit, A, B);
     }
     if (A.t >= B.all) r.attack = null;
@@ -97,7 +102,7 @@ export class Race {
   #land(r, o, A, B) {
     /* catch somebody's arm as it goes up and what was in it is yours */
     if (A.kind === 'punch' && o.weapon && o.attack && !o.attack.done) { r.weapon = o.weapon; o.weapon = null; o.attack = null; o.stun = 0.4; this.say('steal', { r, o, weapon: r.weapon }); this.#earn(r, 15); }
-    o.hp -= B.harm * (r.human ? 1.15 : r.cop ? 0.9 : 0.62) * (r.rushing ? 1.4 : 1); o.push += A.side * B.shove; o.flinch = A.side; o.lastHitBy = r; o.lastHitT = this.time; if (o.attack && !o.attack.done) o.attack = null; o.stun = Math.max(o.stun, 0.12); this.#earn(r, 9);
+    o.hp -= B.harm * (r.human ? HELP.harm : r.cop ? 0.9 : 0.62) * (r.rushing ? 1.4 : 1); o.push += A.side * B.shove * (r.human && A.kind !== 'kick' ? HELP.shove : 1); o.flinch = A.side; o.lastHitBy = r; o.lastHitT = this.time; if (o.attack && !o.attack.done) o.attack = null; o.stun = Math.max(o.stun, 0.12); this.#earn(r, 9);
     this.say('hit', { r, o, kind: A.kind, side: A.side }); if (o.hp <= 0) this.fall(o, 'beaten');
   }
 
@@ -175,7 +180,7 @@ export class Race {
     for (const r of this.riders) {
       if (r.state === 'out') continue; r.safe = Math.max(0, r.safe - dt); r.cool = Math.max(0, r.cool - dt); r.flinch = Math.abs(r.flinch) < 0.02 ? 0 : damp(r.flinch, 0, 7, dt);
       if (r.human && input) Object.assign(r.ctl, input); else think(r, this, dt);
-      if (r.state === 'ride') { if (r.ctl.kick) this.strike(r, 'kick'); else if (r.ctl.punch) this.strike(r, 'punch'); this.#ride(r, dt); this.#fight(r, dt); if (this.running) r.hp = Math.min(r.max, r.hp + (r.human ? 1.6 : 1) * dt); this.#touch(r); } else this.#down(r, dt);
+      if (r.state === 'ride') { if (r.ctl.kick) this.strike(r, 'kick'); else if (r.ctl.punch) this.strike(r, 'punch'); this.#ride(r, dt); this.#fight(r, dt); if (this.running && (r.human || this.time - r.lastHitT > HELP.sore)) r.hp = Math.min(r.max, r.hp + (r.human ? 1.6 : 1) * dt); this.#touch(r); } else this.#down(r, dt);
       if (r.doneT === null && r.s >= this.track.finish && r.state === 'ride') { r.doneT = this.time; this.say('finish', { r }); }
       if (r.s > this.track.total - 60) r.s = this.track.total - 60;
     }
