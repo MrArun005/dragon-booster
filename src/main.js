@@ -86,7 +86,7 @@ async function play(i) {
   }
 }
 /** A race with no story: any road, and one of these rules. */
-const FREE = [{ title: 'Quick race: top three', goal: { place: 3 }, length: 3600 }, { title: 'Quick race: last one riding', goal: { last: 12 }, length: 7600 }, { title: 'Quick race: show off', goal: { style: 900 }, length: 4200, ramps: 480 }, { title: 'Quick race: knock off five', goal: { downs: 5 }, length: 4200 }, { title: 'Quick race: parcels', goal: { grab: 7 }, length: 4000 }];
+const FREE = [{ title: 'Quick race: top three', goal: { place: 3 }, length: 3600 }, { title: 'Quick race: last one riding', goal: { last: 15 }, length: 9000 }, { title: 'Quick race: show off', goal: { style: 900 }, length: 4200, ramps: 480 }, { title: 'Quick race: knock off five', goal: { downs: 5 }, length: 4200 }, { title: 'Quick race: parcels', goal: { grab: 7 }, length: 4000 }];
 async function free() { const base = CHAPTERS[Math.floor(Math.random() * CHAPTERS.length)], ch = { ...base, id: 'free', seed: 1 + Math.floor(Math.random() * 9999), ...FREE[Math.floor(Math.random() * FREE.length)], field: 9, armed: 3, rivals: [], talk: [], cops: Math.random() < 0.5 ? [0.3] : [], prize: 3500 }; ch.length ??= 3600; ch.before = []; for (;;) { const over = await run(ch, 0); if (over === 'garage') return; if (over === 'again') continue; const pay = save.finish(-1, over, ch); view.mode = 'talk'; view.star = race.player; view.cut = true; if (await pages.result(over, pay, ch, race) !== 'again') return; } }
 
 let warm = false;

@@ -186,7 +186,7 @@ export class Race {
     if (g.place) out.push({ text: g.place === 1 ? 'Finish first' : `Finish in the top ${g.place}`, ok: p.place <= g.place, miss: g.place === 1 ? 'only first counts' : `top ${g.place} needed` });
     if (g.beat) { const o = this.find(g.beat); out.push({ text: `Beat ${g.beat}`, ok: p.place < o.place, miss: `${g.beat} was faster` }); }
     if (g.downs) out.push({ text: `Knock riders off: ${Math.min(p.downs, g.downs)}/${g.downs}`, ok: p.downs >= g.downs, kept: true, miss: `${g.downs - p.downs}${p.downs ? ' more' : ''} knockout${g.downs - p.downs === 1 ? '' : 's'} needed` });
-    if (g.target) { const o = this.find(g.target); out.push({ text: `Knock ${g.target} off: ${Math.min(o.falls, g.times)}/${g.times}`, ok: o.falls >= g.times, kept: true }); }
+    if (g.target) { const o = this.find(g.target); out.push({ text: `Knock ${g.target} off: ${Math.min(o.falls, g.times)}/${g.times}`, ok: o.falls >= g.times, kept: true, miss: `${g.target} had to go down ${o.falls ? `${g.times - o.falls} more` : g.times} time${o.falls && g.times - o.falls === 1 ? '' : 's'}` }); }
     if (g.chase) { const o = this.find(g.chase), gap = Math.round(Math.abs(o.s - p.s)); out.push({ text: `Stay with ${g.chase}: ${gap} m`, ok: gap < g.gap }); }
     if (g.grab) out.push({ text: `Pick up the parcels: ${Math.min(this.parcels, g.grab)}/${g.grab}`, ok: this.parcels >= g.grab, kept: true, miss: `${g.grab - this.parcels} more parcel${g.grab - this.parcels === 1 ? '' : 's'} needed` });
     if (g.style) { const n = this.style + this.chain; out.push({ text: `Style: ${Math.min(n, g.style)}/${g.style}`, ok: n >= g.style, kept: true, miss: `${g.style - n} more style needed` }); }
