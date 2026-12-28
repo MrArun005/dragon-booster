@@ -1,5 +1,7 @@
 import { BIKES, PARTS } from './sim/bikes.js';
 import { CHAPTERS } from './story/chapters.js';
+/** Crossing the line in the first three is worth something even when the rest was not done. */
+export const PLACED = [1000, 600, 300];
 /** What is kept between visits. `store`: anything like localStorage. */
 const KEY = 'bike-rush.1', FRESH = () => ({ chapter: 0, cash: 0, bike: 'bolt', owned: { bolt: {} }, best: {}, sound: true, shadows: true });
 export class Save {
@@ -10,5 +12,5 @@ export class Save {
   buyBike(id) { const b = BIKES.find((x) => x.id === id), D = this.data; if (!b) return false; if (!D.owned[id]) { if (D.cash < b.price) return false; D.cash -= b.price; D.owned[id] = {}; } D.bike = id; this.write(); return true; }
   buyPart(id) { const have = this.parts[id] ?? 0, price = PARTS[id]?.price[have]; if (price === undefined || this.data.cash < price) return false; this.data.cash -= price; this.parts[id] = have + 1; this.write(); return true; }
   /** A race is over: the money, and the next chapter if this was the one you were on. */
-  finish(index, over, ch = CHAPTERS[index]) { const D = this.data, first = over.won && index === D.chapter, purse = over.won ? Math.round(ch.prize * (first ? 1 : 0.35)) : 0, fights = over.downs * 150, total = purse + fights; D.cash += total; if (first) D.chapter = index + 1; if (over.won) D.best[ch.id] = Math.min(D.best[ch.id] ?? 1e9, over.time); this.write(); return { purse, fights, total, first }; }
+  finish(index, over, ch = CHAPTERS[index]) { const D = this.data, first = over.won && index === D.chapter, purse = over.won ? Math.round(ch.prize * (first ? 1 : 0.35)) : 0, placed = !over.won && over.why === 'finish' ? PLACED[over.place - 1] ?? 0 : 0, fights = over.downs * 150, total = purse + placed + fights; D.cash += total; if (first) D.chapter = index + 1; if (over.won) D.best[ch.id] = Math.min(D.best[ch.id] ?? 1e9, over.time); this.write(); return { purse, placed, fights, total, first }; }
 }

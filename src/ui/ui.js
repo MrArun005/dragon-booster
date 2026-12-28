@@ -8,6 +8,9 @@ const el = (tag, id, html = '') => { const e = document.createElement(tag); if (
 export const money = (n) => '₹' + Math.round(n).toLocaleString('en-IN'), clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const ORD = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'), WEAPON = { club: 'CLUB', chain: 'CHAIN' };
 
+/** In one line, why a race that was finished was not won. */
+export const missed = (over) => { const L = over.goals.filter((g) => !g.ok && g.miss), first = over.goals.some((g) => g.ok) ? ', but ' : ': '; return `${over.place}${ORD(over.place)} place${L.length ? first + L.map((g) => g.miss).join(', ') : ''}`; };
+
 /** What is on the glass during a race. Text is only touched when it changes. */
 export class Hud {
   constructor() {
@@ -17,7 +20,8 @@ export class Hud {
   #set(k, v, f) { if (this.was[k] !== v) { this.was[k] = v; f(v); } }
   pop(html) { const d = document.createElement('div'); d.innerHTML = html; $('#pop').append(d); while ($('#pop').children.length > 2) $('#pop').firstChild.remove(); setTimeout(() => d.remove(), 1250); }
   count(t) { $('#count').textContent = t; }
-  radio(who, text) { if (this.queue.length < 3) this.queue.push([who, text]); }
+  /** `now`: it matters more than what is waiting to be said, or being said. */
+  radio(who, text, now) { if (now) { this.queue.unshift([who, text]); this.left = Math.min(this.left ?? 0, 0); } else if (this.queue.length < 3) this.queue.push([who, text]); }
   hurt() { this.vig.classList.add('hurt'); setTimeout(() => this.vig.classList.remove('hurt'), 90); }
   update(race, dt) {
     const p = race.player, S = this.#set.bind(this); if ((this.left = (this.left ?? 0) - dt) < -0.35 && this.queue.length) { const [w, t] = this.queue.shift(), c = CAST[w], r = $('#radio'); r.innerHTML = `${portrait(c)}<div><b>${c.name}</b><p>${t}</p></div>`; r.className = 'on talking'; this.left = 1.7 + t.length * 0.047; } else if (this.left <= 0) $('#radio').className = '';
@@ -53,7 +57,7 @@ export class Pages {
     const wire = () => { for (const b of this.e.querySelectorAll('[data-bike],[data-part]')) b.addEventListener('click', () => { const ok = b.dataset.bike ? save.buyBike(b.dataset.bike) : save.buyPart(b.dataset.part); this.audio.play(ok ? 'cash' : 'bad'); const at = this.e.scrollTop; this.e.innerHTML = draw(); for (const g of this.e.querySelectorAll('[data-go]')) g.addEventListener('click', () => this.done?.(g.dataset.go)); wire(); this.e.scrollTop = at; }); };
     return this.#ask(draw(), wire);
   }
-  result(over, pay, ch, race) { const why = { busted: 'Busted', late: 'Too late', lost: 'Lost them', away: 'They got away', finish: 'Not this time' }[over.why]; return this.#ask(`<h2>${over.won ? 'Done!' : why}</h2><div class="band"></div><div class="sum"><span>Place</span><b>${over.place} of ${race.order.length}</b><span>Time</span><b>${clock(Math.max(0, over.time))}</b><span>Riders knocked off</span><b>${over.downs}</b>${pay.purse ? `<span>Prize</span><b>${money(pay.purse)}</b>` : ''}${pay.fights ? `<span>Fighting money</span><b>${money(pay.fights)}</b>` : ''}<span>Yours</span><b class="cash">${money(pay.total)}</b></div>${over.won ? '' : `<h3>What was asked</h3>${race.goalNow().map((g) => `<p>${g.text}</p>`).join('')}`}<button class="go" data-go="${over.won ? 'on' : 'again'}">${over.won ? 'Carry on' : 'Try again'}</button><button class="go alt" data-go="${over.won ? 'again' : 'garage'}">${over.won ? 'Ride it again' : 'Garage'}</button>`); }
+  result(over, pay, ch, race) { const why = { busted: 'Busted', late: 'Too late', lost: 'Lost them', away: 'They got away', finish: missed(over) }[over.why]; return this.#ask(`<h2>${over.won ? 'Done!' : why}</h2><div class="band"></div><ul class="asked">${over.goals.map((g) => `<li class="${g.ok ? 'ok' : 'no'}"><i role="img" aria-label="${g.ok ? 'Done' : 'Missed'}">${g.ok ? '✓' : '✕'}</i>${g.text}</li>`).join('')}</ul><div class="sum"><span>Place</span><b>${over.place} of ${race.order.length}</b><span>Time</span><b>${clock(Math.max(0, over.time))}</b><span>Riders knocked off</span><b>${over.downs}</b>${pay.purse ? `<span>Prize</span><b>${money(pay.purse)}</b>` : ''}${pay.placed ? `<span>For ${over.place}${ORD(over.place)} place</span><b>${money(pay.placed)}</b>` : ''}${pay.fights ? `<span>Fighting money</span><b>${money(pay.fights)}</b>` : ''}<span>Yours</span><b class="cash">${money(pay.total)}</b></div><button class="go" data-go="${over.won ? 'on' : 'again'}">${over.won ? 'Carry on' : 'Try again'}</button><button class="go alt" data-go="${over.won ? 'again' : 'garage'}">${over.won ? 'Ride it again' : 'Garage'}</button>`); }
   pause() { return this.#ask('<h2>Paused</h2><div class="band"></div><button class="go" data-go="on">Keep riding</button><button class="go alt" data-go="again">Restart</button><button class="go alt" data-go="garage">Garage</button>'); }
   end(save) { return this.#ask(`<h2>The road is yours</h2><div class="band"></div><p class="lede">Vex is gone. Dev is home. Uncle Bash is cooking for four. Every chapter is open to ride again, and the Tandav is still waiting in the corner.</p><p class="cash" style="margin-top:14px">${money(save.data.cash)}</p><button class="go" data-go="garage">Garage</button>`); }
 }

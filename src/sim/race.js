@@ -144,14 +144,15 @@ export class Race {
   /* -------------------------------------------------------------------- goal */
   rank() { const L = this.riders.filter((r) => !r.cop).sort((a, b) => (a.doneT ?? 1e9) - (b.doneT ?? 1e9) || b.s - a.s); L.forEach((r, i) => { r.place = i + 1; }); this.order = L; return L; }
   find(name) { return this.riders.find((r) => r.name === name); }
-  #end(won, why) { if (this.over) return; this.over = { won, why, place: this.player.place, time: this.time, downs: this.player.downs, falls: this.player.falls }; this.say('over', this.over); }
+  #end(won, why) { if (this.over) return; this.over = { won, why, place: this.player.place, time: this.time, downs: this.player.downs, falls: this.player.falls, goals: this.goalNow().map((x) => ({ ...x, ok: x.ok && (won || why === 'finish' || !!x.kept) })) }; this.say('over', this.over); }
   /** Where every part of the goal stands: [{ text, ok }]. place, downs, beat, time, chase, target. */
+  /** Each: what was asked, whether it is so now, `miss`: how to say that it was not, `kept`: it stays done if the race is cut short. */
   goalNow() {
     const g = this.goal, p = this.player, out = [], left = g.time ? Math.max(0, g.time - Math.max(0, this.time)) : 0;
-    if (g.place) out.push({ text: g.place === 1 ? 'Finish first' : `Finish in the top ${g.place}`, ok: p.place <= g.place });
-    if (g.beat) { const o = this.find(g.beat); out.push({ text: `Beat ${g.beat}`, ok: p.place < o.place }); }
-    if (g.downs) out.push({ text: `Knock riders off: ${Math.min(p.downs, g.downs)}/${g.downs}`, ok: p.downs >= g.downs });
-    if (g.target) { const o = this.find(g.target); out.push({ text: `Knock ${g.target} off: ${Math.min(o.falls, g.times)}/${g.times}`, ok: o.falls >= g.times }); }
+    if (g.place) out.push({ text: g.place === 1 ? 'Finish first' : `Finish in the top ${g.place}`, ok: p.place <= g.place, miss: g.place === 1 ? 'only first counts' : `top ${g.place} needed` });
+    if (g.beat) { const o = this.find(g.beat); out.push({ text: `Beat ${g.beat}`, ok: p.place < o.place, miss: `${g.beat} was faster` }); }
+    if (g.downs) out.push({ text: `Knock riders off: ${Math.min(p.downs, g.downs)}/${g.downs}`, ok: p.downs >= g.downs, kept: true, miss: `${g.downs - p.downs}${p.downs ? ' more' : ''} knockout${g.downs - p.downs === 1 ? '' : 's'} needed` });
+    if (g.target) { const o = this.find(g.target); out.push({ text: `Knock ${g.target} off: ${Math.min(o.falls, g.times)}/${g.times}`, ok: o.falls >= g.times, kept: true }); }
     if (g.chase) { const o = this.find(g.chase), gap = Math.round(Math.abs(o.s - p.s)); out.push({ text: `Stay with ${g.chase}: ${gap} m`, ok: gap < g.gap }); }
     if (g.time) out.push({ text: `Deliver in time: ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, ok: left > 0 });
     return out;

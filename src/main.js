@@ -5,9 +5,10 @@ import { Input } from './input.js';
 import { Save } from './save.js';
 import { View } from './render/view.js';
 import { Post } from './render/post.js';
-import { Hud, Pages, Talk } from './ui/ui.js';
+import { Hud, Pages, Talk, missed } from './ui/ui.js';
 import { buildRace } from './story/build.js';
 import { CHAPTERS } from './story/chapters.js';
+import { remind } from './story/coach.js';
 import { damp } from './core/math.js';
 
 const q = new URLSearchParams(location.search), canvas = document.getElementById('gl'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -48,8 +49,9 @@ function events() {
     if (e.type === 'down' && mine) { slowT = view.takedown(e.o) ? 0.95 : 0.6; hud.pop(`<em>${e.o.name}</em> IS OFF!`); buzz([30, 40, 60]); line('down'); }
     if (e.type === 'near') { audio.play('near'); hud.pop('CLOSE!'); } if (e.type === 'air') hud.pop(`AIR ${e.air.toFixed(1)} s`); if (e.type === 'land' && mine) audio.play('land', Math.min(1, e.hard / 9)); if (e.type === 'scrape' && v > 0.4) audio.play('scrape', v);
     if (e.type === 'steal') { if (mine) { hud.pop(`YOU TOOK THE <em>${e.weapon.toUpperCase()}</em>`); line('steal'); } else if (e.o === p) hud.pop('THEY TOOK IT!'); } if (e.type === 'siren') line('siren'); if (e.type === 'lost') line('lost');
-    if (e.type === 'over') { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY' }[e.why] ?? `${e.place}. NOT ENOUGH`); }
+    if (e.type === 'over') { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY' }[e.why] ?? missed(e).toUpperCase()); }
   } race.events.length = 0; for (const t of chapter.talk ?? []) if (typeof t[0] === 'number' && !talked.has(t) && race.running && race.progress >= t[0]) line(t[0]);
+  const tip = remind(race, talked); if (tip) hud.radio(...tip, true);
 }
 
 renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
