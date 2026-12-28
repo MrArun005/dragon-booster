@@ -18,6 +18,7 @@ export function think(r, race, dt) {
   const c = r.ctl, m = r.mind; c.punch = c.kick = c.rush = false;
   if ((m.t -= dt) <= 0) {
     m.t = 0.12 + race.rand() * 0.08; const foe = m.foe = race.rand() < r.fight || r.cop ? prey(r, race) : null; let best = 1e9;
+    let want = null; if (r.human) { const o = race.goal.grab ? race.items.find((x) => x.kind === 'parcel' && !x.got && x.s > r.s && x.s < r.s + 130) : race.goal.style ? race.ramps.find((x) => x.s > r.s && x.s < r.s + 130) : null; if (o) want = o.d; }      // the machine that tests the game wants these too
     for (const line of LINES) {
       let cost = Math.abs(line - r.d) * 0.22 + (line > 0 ? 0.7 : 0) + Math.abs(line - m.like) * 0.08 + Math.abs(line) * 0.02; m.block = m.block ?? null;
       for (const car of race.cars) {
@@ -27,6 +28,7 @@ export function think(r, race, dt) {
       }
       for (const o of race.riders) if (o !== r && o !== foe && o.state === 'ride' && Math.abs(o.s - r.s) < 5 && Math.abs(o.d - line) < 1.2) cost += 1.5;
       if (foe) { const side = r.d < foe.d ? -1 : 1, want = foe.d + side * 1.35; cost += Math.min(6, Math.abs(line - want)) * 0.55 * (Math.abs(foe.s - r.s) < 9 ? 1.6 : 0.7); }
+      if (want !== null) cost += Math.min(6, Math.abs(line - want)) * 0.8;
       if (cost < best) { best = cost; m.line = line; }
     }
     if (foe && best < 6 && Math.abs(foe.s - r.s) < 6) { const want = foe.d + (r.d < foe.d ? -1 : 1) * 1.3; if (Math.abs(want) < HALF - 0.4 && Math.abs(want - m.line) < 1.4) m.line = want; }
@@ -37,6 +39,7 @@ export function think(r, race, dt) {
   if (r.human) { const w = race.goal.chase ? race.find(race.goal.chase) : null; if (w && r.s > w.s - 8) pace = w.v - 1; else if (m.foe && (race.goal.downs > r.downs || race.goal.target) && Math.abs(m.foe.s - r.s) < 14) pace = m.foe.v + (m.foe.s - r.s) * 1.4; else if (race.goal.target || race.goal.downs > r.downs) { const t = race.goal.target ? race.find(race.goal.target) : race.riders.find((o) => !o.cop && o !== r && o.state === 'ride' && o.s < r.s && o.s > r.s - 160); if (t && t.s < r.s - 4) pace = Math.min(pace, 38); } }      // the machine that tests the game plays for the goal too
   const foe = m.foe, near = foe && foe.state === 'ride' ? foe.s - r.s : 99;
   if (!r.human && Math.abs(near) < 9 && Math.abs(foe.d - r.d) < 4) pace = Math.min(pace * 1.06, foe.v + near * 1.6);          // alongside: match them
+  if (r.rage && Math.abs(race.player.s - r.s) < 420) pace = Math.max(27, race.player.v + clamp((race.player.s + 0.8 - r.s) * 0.4, -13, 15));      // came for the player: neither runs away nor is left behind
   if (r.cop) { const p = race.player, g = p.s - r.s; pace = p.state === 'ride' ? Math.max(18, p.v + clamp(g * 0.6, -9, 11)) : clamp(g * 1.2, 0, r.bike.top); }
   if (m.stuck) pace = Math.min(pace, 21);
   c.gas = r.v < pace ? 1 : 0; c.brake = r.v > pace + 4 ? 1 : 0;

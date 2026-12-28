@@ -53,6 +53,8 @@ const SHAPE = {
   dawn: { rough: 13, side: (d, a, y) => (d > 0 ? -(y + 7) * smooth(16, 74, a) : 9 * smooth(24, 190, a)) },
   desert: { rough: 20, side: () => 0 },
   mountain: { rough: 26, side: (d, a) => (d < 0 ? 62 * smooth(12, 120, a) : -46 * smooth(13, 120, a)) },
+  neon: { rough: 0, side: (d, a, y) => (d > 0 ? -(y - 6.1) * smooth(14, 44, a) : 0) },
+  snow: { rough: 26, side: (d, a) => (d < 0 ? 62 * smooth(12, 120, a) : -46 * smooth(13, 120, a)) },
   city: { rough: 0, side: () => 0 },
   country: { rough: 15, side: () => 0 },
 };

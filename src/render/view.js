@@ -4,6 +4,7 @@ import { AXLE, WHEEL, Garage } from './bikes3d.js';
 import { Body, Crew, Scarf } from './people.js';
 import { World } from './world.js';
 import { Bits, Rain } from './fx.js';
+import { Extras } from './extras.js';
 import { RIDER, tag } from './post.js';
 import { HALF } from '../sim/track.js';
 import { Spring, clamp, damp, lerp, smooth } from '../core/math.js';
@@ -17,10 +18,11 @@ export class View {
     this.post = post; this.near = lite ? 1 : 3; this.lite = lite;
     this.r = renderer; this.race = race; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(62, 1, 0.12, 1500); this.world = new World(renderer, this.scene, race.track, { shadows, lite }); const T = this.theme = this.world.theme;
     renderer.toneMappingExposure = T.night ? 1.25 : 1.18; const env = this.env = this.#reflections(renderer); this.scene.environment = env.texture; this.scene.environmentIntensity = T.night ? 1.0 : 0.6;
-    const before = new Set(this.scene.children); this.crew = new Crew(this.scene, MOST); this.bits = new Bits(this.scene); if (T.rain) this.rain = new Rain(this.scene);
+    const before = new Set(this.scene.children); this.crew = new Crew(this.scene, MOST); this.bits = new Bits(this.scene); if (T.rain || T.snow) this.rain = new Rain(this.scene, T.snow ? 1500 : 700, !!T.snow);
     const inst = (g, mat, n) => { const I = new THREE.InstancedMesh(g, mat, n); I.frustumCulled = false; I.castShadow = true; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.count = 0; this.scene.add(I); return I; };
     this.garage = new Garage(this.scene, race.riders.map((r) => r.bike.id).concat(race.cops.length ? 'marut' : []), MOST);
     for (const o of this.scene.children) if (!before.has(o)) o.traverse((x) => { if (x.isMesh && x.material) for (const y of [x.material].flat()) tag(y, RIDER); });
+    this.extras = new Extras(this.scene, race, T);
     this.cars = {}; for (const k in TRAFFIC) if (k !== 'cow' || race.cows) { const mat = carMaterial(k); this.cars[k] = [false, true].map((far) => { const I = inst(carShape(k, far), mat, CAP); I.castShadow = !far; return I; }); }
     this.kin = new Map(); this.shake = 0; this.camP = V(); this.camL = V(); this.roll = 0; this.fov = 62; this.first = true; this.t = 0; this.lamps = []; this.punchIn = 0; this.mode = 'chase'; this.focus = V(); this.old = V();
     if (T.night) { const g = document.createElement('canvas'); g.width = 128; g.height = 256; const x = g.getContext('2d'); for (let i = 0; i < 256; i++) { const k = 1 - i / 256, w = 10 + i * 0.21, G = x.createLinearGradient(64 - w, 0, 64 + w, 0), al = Math.min(1, i / 26) * k ** 1.3 * 0.62; G.addColorStop(0, 'rgba(255,240,205,0)'); G.addColorStop(0.5, `rgba(255,240,205,${al})`); G.addColorStop(1, 'rgba(255,240,205,0)'); x.fillStyle = G; x.fillRect(0, 255 - i, 128, 1); } this.beam = new THREE.Mesh(new THREE.PlaneGeometry(15, 34, 1, 8).rotateX(-Math.PI / 2).translate(0, 0, -17), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(g), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 })); this.scene.add(this.beam); }
@@ -37,6 +39,7 @@ export class View {
     if (ev.type === 'hit') { const o = this.#of(ev.o); this.bits.burst(a.copy(o.body.q[1]), ev.kind === 'club' ? 16 : 9); if (ev.o === p) this.shake = Math.max(this.shake, 0.55); if (ev.r === p) { this.shake = Math.max(this.shake, 0.32); this.punchIn = 1; } o.body.sway.v += ev.side * 7; }
     if (ev.type === 'crash') { k.vel.y = 0; k.body.drop(a.copy(k.vel).multiplyScalar(ev.why === 'car' ? 0.62 : 0.9), Math.random); k.spinRate = (Math.random() < 0.5 ? -1 : 1) * (3 + ev.r.crashV * 0.12); k.side = Math.sign(ev.r.lean) || (Math.random() < 0.5 ? -1 : 1); if (ev.r === p) this.shake = 1; }
     if (ev.type === 'land') { k.body.dip.v -= 0; k.body.dip.v += clamp(ev.hard, 0, 12) * 0.42; this.bits.dust(k.at, k.vel, this.#dirt(ev.r), 5, 0.8); if (ev.r === p) this.shake = Math.max(this.shake, clamp(ev.hard / 22, 0, 0.5)); }
+    if (ev.type === 'grab') this.bits.burst(a.set(ev.o.x ?? k.at.x, (ev.o.y ?? k.at.y) + 0.1, ev.o.z ?? k.at.z), ev.o.kind === 'cash' ? 5 : 14); if (ev.type === 'hit' && ev.kind === 'ram') { this.shake = Math.max(this.shake, 0.6); this.bits.sparks(this.#of(ev.o).at, k.vel, 16); }
     if (ev.type === 'scrape') { this.bits.sparks(k.at, k.vel, 9); if (ev.r === p) this.shake = Math.max(this.shake, 0.35); }
   }
   #dirt(r) { return this.theme.wet ? [0.7, 0.75, 0.8] : Math.abs(r.d) > HALF ? col.set(this.theme.dirt).toArray() : [0.72, 0.68, 0.62]; }
@@ -46,7 +49,7 @@ export class View {
     a.set(P.x, P.y + r.alt, P.z); k.vel.set(Math.sin(h) * r.v, r.air > 0 ? r.vy : r.v * P.g, -Math.cos(h) * r.v); k.at.copy(a);
     const drop = r.state !== 'ride' && r.state !== 'mount'; if (r.state === 'out') return i; let bx = P.x, by = P.y + r.alt, bz = P.z, yaw = -h, roll = 0, pitch = Math.atan(P.g);
     if (r.state === 'ride') {
-      const wheelie = r.air > 0 ? clamp((r.vy - r.v * P.g) * 0.02, -0.25, 0.12) : r.ctl.gas && r.v > 0.5 && r.v < 15 && this.race.running ? 0.2 : r.rushing ? 0.07 : r.ctl.brake && r.v > 8 ? -0.055 : 0; pitch += k.pitch.update(wheelie, dt); k.steer = damp(k.steer, clamp(r.lean * 0.22 * (1 - smooth(10, 50, r.v) * 0.6) + r.ctl.steer * 0.12 * (1 - smooth(4, 30, r.v)), -0.4, 0.4), 12, dt); k.roll = -(r.lean + k.body.sway.x * 0.18); roll = k.roll; k.yaw = 0; k.spin -= r.v * dt / WHEEL; if (this.race.time < 0 || r.v < 2) roll += 0.07 * k.body.foot;
+      const wheelie = r.ramp ? Math.atan(r.ramp.h / r.ramp.len) : r.air > 0 ? clamp((r.vy - r.v * P.g) * 0.02, -0.25, 0.12) : r.ctl.gas && r.v > 0.5 && r.v < 15 && this.race.running ? 0.2 : r.rushing ? 0.07 : r.ctl.brake && r.v > 8 ? -0.055 : 0; pitch += k.pitch.update(wheelie, dt); k.steer = damp(k.steer, clamp(r.lean * 0.22 * (1 - smooth(10, 50, r.v) * 0.6) + r.ctl.steer * 0.12 * (1 - smooth(4, 30, r.v)), -0.4, 0.4), 12, dt); k.roll = -(r.lean + k.body.sway.x * 0.18); roll = k.roll; k.yaw = 0; k.spin -= r.v * dt / WHEEL; if (this.race.time < 0 || r.v < 2) roll += 0.07 * k.body.foot;
     } else {
       K.place(r.bikeS, r.bikeD, P); bx = P.x; bz = P.z; const up = r.state === 'mount' ? smooth(0, 0.6, r.t) : 0; k.spinRate = damp(k.spinRate ?? 0, 0, r.bikeV > 1 ? 0.6 : 7, dt); k.yaw += k.spinRate * dt; if (up) k.yaw = damp(k.yaw, Math.round(k.yaw / 6.2832) * 6.2832, 9, dt); k.roll = damp(k.roll, (k.side ?? 1) * -1.38 * (1 - up), up ? 14 : 8, dt); roll = k.roll; yaw = -P.h + k.yaw; pitch = Math.atan(P.g) * Math.cos(k.yaw); by = P.y + Math.abs(Math.sin(roll)) * 0.2 + (r.state === 'fall' ? Math.abs(Math.sin(r.t * 7)) * Math.max(0, 0.7 - r.t) * 0.8 : 0); k.spin -= Math.max(0, 14 - r.t * 5) * dt; if (r.state === 'fall' && r.bikeV > 3) { b.set(bx, by, bz); if (Math.random() < 0.8) this.bits.sparks(b, k.vel, 2); if (Math.random() < 0.5) this.bits.dust(b, k.vel, this.#dirt(r), 1, 1.1); }
     }
@@ -101,12 +104,12 @@ export class View {
   /** `dt`: race seconds, `real`: seconds of the person playing (they differ in slow motion and in talk). */
   update(dt, real) {
     this.t += real; this.lamps.length = 0; this.close = this.race.riders.filter((r) => r !== this.race.player && r.state !== 'out' && Math.abs(r.s - this.race.player.s) < 16).sort((p, q) => Math.abs(p.s - this.race.player.s) - Math.abs(q.s - this.race.player.s)).slice(0, this.near); if (this.mode === 'talk' && this.star && !this.close.includes(this.star)) this.close.push(this.star); this.crew.begin(); this.garage.begin(); let i = 0; for (const r of this.race.riders) if (i < MOST) i = this.#rider(r, this.#of(r), i, dt); this.crew.end(); this.garage.end();
-    this.#traffic(dt); this.#camera(dt, real); const p = this.race.player, k = this.#of(p), s = p.s; for (const g of this.world.glows) if (g.s > s - 20 && g.s < s + 420) { if (g.x === undefined) { this.race.track.place(g.s, g.d, P); g.x = P.x; g.z = P.z; g.wy = P.y + g.y; } this.lamps.push({ x: g.x, y: g.wy, z: g.z, size: g.size * 0.62, r: 1, g: 0.62, b: 0.26, a: 0.6 }); }
+    this.#traffic(dt); this.extras.update(real, this.lamps); this.#camera(dt, real); const p = this.race.player, k = this.#of(p), s = p.s; for (const g of this.world.glows) if (g.s > s - 20 && g.s < s + 420) { if (g.x === undefined) { this.race.track.place(g.s, g.d, P); g.x = P.x; g.z = P.z; g.wy = P.y + g.y; } this.lamps.push({ x: g.x, y: g.wy, z: g.z, size: g.size * 0.62, r: 1, g: 0.62, b: 0.26, a: 0.6 }); }
     if (this.beam) { this.beam.visible = p.state === 'ride'; this.beam.position.copy(k.at).add(a.set(0, 0.09, 0)); this.race.track.at(s, P); this.beam.rotation.set(Math.atan(this.race.track.grade(s + 12)), -(P.h + p.psi + this.race.track.bend(s) * 12), 0, 'YXZ'); }
     this.world.update(real, this.cam, k.at, s, p, dt); this.rain?.update(real, this.cam.position, k.vel); this.r.getDrawingBufferSize(size); this.bits.update(real === dt ? dt : Math.max(dt, real * 0.2), size.y / (2 * Math.tan(this.cam.fov * Math.PI / 360)), this.lamps);
     const talk = this.mode === 'talk', cine = talk || this.mode === 'intro' && this.shotN < 2 || this.wasShot || p.doneT !== null, jump = this.jump || this.last !== this.mode || this.cam.position.distanceTo(this.old) > 9; this.jump = false; this.last = this.mode; this.old.copy(this.cam.position);
     if (this.post) this.post.render(this.scene, this.cam, { real, theme: this.theme, sunDir: this.world.sunDir, sky: this.world.cube.texture, rush: p.rushing && p.state === 'ride' && !talk, focus: Math.max(1.2, this.cam.position.distanceTo(this.camL)), open: cine ? (talk ? 3.4 : 2.6) : 0, cut: jump }); else this.r.render(this.scene, this.cam);
   }
-  dispose() { this.beam?.material.map.dispose(); this.world.dispose(); this.env.dispose(); this.scene.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); }); this.crew.dispose(); }
+  dispose() { this.beam?.material.map.dispose(); this.world.dispose(); this.env.dispose(); this.scene.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); }); this.crew.dispose(); this.extras.dispose(); }
 }
 const J_HL = 7, J_HR = 8, size = new THREE.Vector2();

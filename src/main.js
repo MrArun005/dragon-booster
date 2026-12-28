@@ -29,7 +29,7 @@ function watch(ms) {
 addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250)); size();
 
 /* ------------------------------------------------------------------- races */
-function load(ch, seed = 0) { view?.dispose(); chapter = ch; race = buildRace(ch, { bikeId: save.data.bike, parts: save.parts, seed }); view = new View(renderer, race, { post, lite: phone }); view.world.onThunder = () => audio.play('thunder'); talked = new Set(); ended = null; slow = 1; slowT = 0; frames.length = 0; view.update(0, 0.016); }
+function load(ch, seed = 0, ease = 0) { view?.dispose(); chapter = ch; race = buildRace(ch, { bikeId: save.data.bike, parts: save.parts, seed, ease }); view = new View(renderer, race, { post, lite: phone }); view.world.onThunder = () => audio.play('thunder'); talked = new Set(); ended = null; slow = 1; slowT = 0; frames.length = 0; view.update(0, 0.016); }
 /** The browser may take the graphics card away when memory runs short. When it gives it back, the place is built again around the same race. */
 let held = null;
 canvas.addEventListener('webglcontextlost', () => { if (state !== 'load') held = state; state = 'load'; });
@@ -48,8 +48,11 @@ function events() {
     if (e.type === 'crash') { audio.play('crash', mine ? 1 : v * 0.7); if (mine) { slowT = 0.5; buzz(160); line('crash'); if (e.why === 'car') hud.pop('CRASH!'); } }
     if (e.type === 'down' && mine) { slowT = view.takedown(e.o) ? 0.95 : 0.6; hud.pop(`<em>${e.o.name}</em> IS OFF!`); buzz([30, 40, 60]); line('down'); }
     if (e.type === 'near') { audio.play('near'); hud.pop('CLOSE!'); } if (e.type === 'air') hud.pop(`AIR ${e.air.toFixed(1)} s`); if (e.type === 'land' && mine) audio.play('land', Math.min(1, e.hard / 9)); if (e.type === 'scrape' && v > 0.4) audio.play('scrape', v);
+    if (e.type === 'grab') { audio.play(e.o.kind === 'cash' ? 'coin' : 'cash'); if (e.o.kind !== 'cash') hud.pop({ flame: '+ BOOST', heart: '+ HEALTH', parcel: `PARCEL <em>${Math.min(race.parcels, chapter.goal.grab)}/${chapter.goal.grab}</em>` }[e.o.kind]); }
+    if (e.type === 'bank' && e.pay >= 50) { hud.pop(`STYLE <em>+₹${e.pay}</em>`); audio.play('cash'); } if (e.type === 'dropped' && e.pay >= 50) hud.pop('CHAIN LOST'); if (e.type === 'launch' && mine) { audio.play('rush'); buzz(30); }
+    if (e.type === 'out') { hud.pop(`<em>${e.r.name.toUpperCase()}</em> IS OUT. ${e.left} LEFT`); audio.play('good'); }
     if (e.type === 'steal') { if (mine) { hud.pop(`YOU TOOK THE <em>${e.weapon.toUpperCase()}</em>`); line('steal'); } else if (e.o === p) hud.pop('THEY TOOK IT!'); } if (e.type === 'siren') line('siren'); if (e.type === 'lost') line('lost');
-    if (e.type === 'over') { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY' }[e.why] ?? missed(e).toUpperCase()); }
+    if (e.type === 'over') { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY', out: 'YOU WERE LAST' }[e.why] ?? missed(e).toUpperCase()); }
   } race.events.length = 0; for (const t of chapter.talk ?? []) if (typeof t[0] === 'number' && !talked.has(t) && race.running && race.progress >= t[0]) line(t[0]);
   const tip = remind(race, talked); if (tip) hud.radio(...tip, true);
 }
@@ -66,7 +69,7 @@ let settle = null; const finish = (o) => settle?.(o);
 /** The race is shown before it is ridden. Any press goes straight to the lights. */
 async function intro(ch) { const e = document.createElement('div'); e.id = 'intro'; e.innerHTML = '<div><h2></h2><p></p></div>'; e.querySelector('h2').textContent = ch.title; e.querySelector('p').textContent = `${ch.place}. ${ch.hour}.`; document.body.append(e); view.mode = 'intro'; view.introT = 0; view.shotN = -1; state = 'intro'; audio.music(view.theme.night ? 'night' : 'race'); await new Promise((ok) => { const t0 = performance.now(), go = () => { removeEventListener('keydown', key); removeEventListener('pointerdown', key); clearInterval(i); ok(); }, key = () => { if (performance.now() - t0 > 350) go(); }, i = setInterval(() => { if (view.introT > 5.2) go(); }, 30); addEventListener('keydown', key); addEventListener('pointerdown', key); }); e.classList.add('off'); setTimeout(() => e.remove(), 400); }
 /** One go at a race. Resolves with how it went, or 'again' / 'garage' from the pause page. */
-async function run(ch, seed) { load(ch, seed); view.mode = 'chase'; view.first = true; if (!seed && !bot || q.has('intro')) await intro(ch); view.mode = 'chase'; state = 'race'; hud.show(true); hud.was = {}; input.show(true); audio.music(view.theme.night ? 'night' : 'race'); const out = await new Promise((ok) => { settle = ok; }); settle = null; hud.show(false); input.show(false); state = 'menu'; audio.hush(); return out; }
+async function run(ch, seed, ease = 0) { load(ch, seed, ease); view.mode = 'chase'; view.first = true; if (!seed && !bot || q.has('intro')) await intro(ch); view.mode = 'chase'; state = 'race'; hud.show(true); hud.was = {}; input.show(true); audio.music(view.theme.night ? 'night' : 'race'); const out = await new Promise((ok) => { settle = ok; }); settle = null; hud.show(false); input.show(false); state = 'menu'; audio.hush(); return out; }
 async function pause() { if (state !== 'race') return; state = 'pause'; input.show(false); audio.hush(); const c = await pages.pause(); if (c === 'on') { state = 'race'; input.show(true); last = performance.now(); } else settle?.(c); }
 addEventListener('keydown', (e) => { audio.wake(); if (talk.on) { if (e.code === 'Escape') talk.skip(); else if (['Space', 'Enter', 'KeyJ'].includes(e.code)) { e.preventDefault(); talk.next(); } return; } if (e.code === 'KeyP' || e.code === 'Escape') pause(); if (e.code === 'KeyM') { save.data.sound = !audio.on; audio.set(save.data.sound); save.write(); } });
 input.onPause = pause; if (phone) addEventListener('click', (e) => { if (e.target.closest?.('.go, .now, [data-go]')) input.wide(); }); addEventListener('pointerdown', () => audio.wake()); document.addEventListener('visibilitychange', () => { if (document.hidden && !bot) pause(); });
@@ -74,16 +77,17 @@ input.onPause = pause; if (phone) addEventListener('click', (e) => { if (e.targe
 async function speak(lines, title, place) { state = 'talk'; view.mode = 'talk'; view.cut = true; audio.music('talk'); await talk.run(lines, { title, place, onLine: (w) => { const r = race.riders.find((x) => x.who === w); view.star = r ?? race.player; view.dist = r && r !== race.player ? 3.4 : 4.2; view.cut = true; view.orbit = (view.orbit ?? 0) + 1.7; } }); state = 'menu'; }
 /** A chapter from its first line to its last. */
 async function play(i) {
-  const ch = CHAPTERS[i]; let go = 0; await black(() => load(ch), ch.title); await speak(ch.before, ch.title, `${ch.place}. ${ch.hour}.`);
+  const ch = CHAPTERS[i]; let go = 0, lost = 0; await black(() => load(ch), ch.title); await speak(ch.before, ch.title, `${ch.place}. ${ch.hour}.`);
   for (;;) {
-    const over = await run(ch, go++); if (over === 'garage') return 'garage'; if (over === 'again') continue;
-    const pay = save.finish(i, over); view.mode = 'talk'; view.star = race.player; view.cut = true; audio.music('menu'); const c = await pages.result(over, pay, ch, race);
+    const over = await run(ch, go++, lost); if (over === 'garage') return 'garage'; if (over === 'again') continue;
+    if (!over.won) lost++; const pay = save.finish(i, over); view.mode = 'talk'; view.star = race.player; view.cut = true; audio.music('menu'); const c = await pages.result(over, pay, ch, race);
     if (c === 'again') { if (!over.won && ch.lost) await speak(ch.lost, '', ''); continue; } if (c === 'garage') return 'garage';
     await speak(ch.after, '', ''); return pay.first && i === CHAPTERS.length - 1 ? 'end' : 'garage';
   }
 }
-/** A race with no story: any road, no conditions but the first three places. */
-async function free() { const base = CHAPTERS[Math.floor(Math.random() * CHAPTERS.length)], ch = { ...base, id: 'free', title: 'Quick race', seed: 1 + Math.floor(Math.random() * 9999), goal: { place: 3 }, field: 9, armed: 3, rivals: [], talk: [], cops: Math.random() < 0.5 ? [0.3] : [], prize: 1200, length: 3600 }; for (;;) { const over = await run(ch, 0); if (over === 'garage') return; if (over === 'again') continue; const pay = save.finish(-1, over, ch); view.mode = 'talk'; view.star = race.player; view.cut = true; if (await pages.result(over, pay, ch, race) !== 'again') return; } }
+/** A race with no story: any road, and one of these rules. */
+const FREE = [{ title: 'Quick race: top three', goal: { place: 3 }, length: 3600 }, { title: 'Quick race: last one riding', goal: { last: 12 }, length: 7600 }, { title: 'Quick race: show off', goal: { style: 900 }, length: 4200, ramps: 480 }, { title: 'Quick race: knock off five', goal: { downs: 5 }, length: 4200 }, { title: 'Quick race: parcels', goal: { grab: 7 }, length: 4000 }];
+async function free() { const base = CHAPTERS[Math.floor(Math.random() * CHAPTERS.length)], ch = { ...base, id: 'free', seed: 1 + Math.floor(Math.random() * 9999), ...FREE[Math.floor(Math.random() * FREE.length)], field: 9, armed: 3, rivals: [], talk: [], cops: Math.random() < 0.5 ? [0.3] : [], prize: 3500 }; ch.length ??= 3600; ch.before = []; for (;;) { const over = await run(ch, 0); if (over === 'garage') return; if (over === 'again') continue; const pay = save.finish(-1, over, ch); view.mode = 'talk'; view.star = race.player; view.cut = true; if (await pages.result(over, pay, ch, race) !== 'again') return; } }
 
 let warm = false;
 async function main() {

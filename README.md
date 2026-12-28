@@ -4,7 +4,7 @@
 
 A street race where you punch, kick and club the other riders off their bikes,
 dodge the traffic, outrun the police and run back to your bike when you fall.
-It starts on Ocean Drive in Miami. Eight chapters tell one story: Ari's brother Dev rode the Night Mile and never
+It starts on Ocean Drive in Miami. Twelve chapters tell one story: Ari's brother Dev rode the Night Mile and never
 came home. His bike did.
 
 Everything in it (models, sounds, music, story) is made by the code in this
@@ -14,6 +14,15 @@ folder. The game loads no image, sound or model files.
     npm run dev        # play while developing
     npm run build      # a folder of plain files in dist/
     npm test
+
+## What is on the road
+
+- Yellow ramps: hit one fast and you fly over the traffic.
+- Gold coins are money, red bottles fill the Dragon Boost, white boxes mend you.
+- Style: hits, knockouts, close passes, jumps and rams in a row make a chain. It
+  multiplies, pays when it ends, and is lost if you fall.
+- On Dragon Boost you can ride straight through somebody.
+- Losing a chapter makes the next go a little easier.
 
 ## Controls
 

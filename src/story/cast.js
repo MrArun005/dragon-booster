@@ -9,6 +9,7 @@ export const CAST = {
   courier: { name: 'Snitch', look: { cut: 3, shell: 1, bulk: -0.008, face: 'open', jacket: 0x9aa33a, trim: 0x1a1a1a, pants: 0x2b2b24, helmet: 0x9aa33a, visor: 0x14160a, skin: '#c4906a', hair: '#5a3a20' } },
   vex: { name: 'Vex', look: { cut: 2, shell: 3, bulk: 0.01, jacket: 0x0d0d11, trim: 0xff2e2e, pants: 0x0d0d11, helmet: 0x0d0d11, visor: 0xff2e2e, skin: '#c9a184', hair: '#0a0a0c', scar: true } },
   dev: { name: 'Dev', look: { cut: 4, shell: 4, jacket: 0xe7e7ea, trim: 0x8a8f99, pants: 0xcfd2d8, helmet: 0xf7f7fa, visor: 0x05070a, skin: '#b57a50', hair: '#1b1412', scarf: 0xffb000 } },
+  empress: { name: 'Empress', look: { cut: 2, shell: 3, bulk: -0.01, jacket: 0x0c5a48, trim: 0xf0c24a, pants: 0x10201c, helmet: 0xf0c24a, visor: 0x06201a, skin: '#b9835c', hair: '#e8e4dc', long: true } },
   cop: { name: 'Officer Rao', look: { cut: 2, shell: 1, bulk: 0.012, face: 'open', jacket: 0x23407a, trim: 0xf4f4f4, pants: 0x1a2438, helmet: 0xf4f4f4, visor: 0x101820, skin: '#a86f48', hair: '#17110f', cap: '#23407a' } },
 };
 /** The rest of the field: names on the board, no lines. */
