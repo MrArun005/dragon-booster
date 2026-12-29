@@ -1,4 +1,5 @@
 import Peer from "peerjs";
+import { rtcConfig } from "./ice.js";
 import "./room.css";
 
 const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -27,35 +28,6 @@ function controls(value, prev = {}) {
     punch: !!(prev.punch || value.punch),
   };
 }
-// A public HTTPS endpoint can issue short-lived TURN credentials.
-// The permanent relay key stays on the credential server, never in Pages.
-async function rtcConfig() {
-  const iceServers = [
-    { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
-  ];
-  const endpoint = import.meta.env.VITE_ICE_ENDPOINT;
-  if (endpoint?.startsWith("https://")) {
-    try {
-      const response = await fetch(endpoint, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(4500),
-      });
-      if (!response.ok) throw Error("Relay unavailable");
-      const data = await response.json();
-      const servers = data.iceServers ?? data;
-      const extra = servers.filter(
-        (server) =>
-          server?.username &&
-          server.credential &&
-          [server.urls].flat().every((url) => /^turns?:/.test(url)),
-      );
-      if (extra.length) iceServers.push(...extra);
-    } catch {
-      console.warn("Relay unavailable, trying a direct connection");
-    }
-  }
-  return { iceServers, sdpSemantics: "unified-plan" };
-}
 export function openRoom(game) {
   const originalTitle = document.title;
   const panel = document.createElement("section");
@@ -67,7 +39,7 @@ export function openRoom(game) {
  <div id="entry"><button id="create">Create room</button>
  <form><input aria-label="Room code" placeholder="Room code" maxlength="8" autocomplete="off" spellcheck="false"><button>Join</button></form></div>
  <div id="ticket" hidden><button id="code"></button><p id="copy">Tap the code to copy</p></div>
- <p id="notice" role="status">Open this game on both devices and share a room code.</p>
+ <p id="notice" role="status">Open this game on both devices and share a room code. Voice chat turns on when you are both in. You can mute at any time.</p>
  <button id="retry" hidden>Retry join</button> <button id="start" hidden>Start race</button>
  </article>
  <footer><button id="mic" hidden>Join voice</button><span id="voice"></span><button id="listen" hidden>Hear rider</button><button id="exit">Back</button></footer>
@@ -89,6 +61,9 @@ export function openRoom(game) {
     retryTimer,
     signalTimer,
     graceTimer,
+    voiceTimer,
+    redials = 0,
+    muted = false,
     retries = 0,
     registered = false,
     done = false,
@@ -114,6 +89,7 @@ export function openRoom(game) {
     clearTimeout(retryTimer);
     clearTimeout(signalTimer);
     clearTimeout(graceTimer);
+    clearTimeout(voiceTimer);
     el("#retry").hidden = true;
     game.voice(false);
     document.title = originalTitle;
@@ -146,6 +122,8 @@ export function openRoom(game) {
   function release() {
     clearTimeout(timeout);
     clearTimeout(graceTimer);
+    clearTimeout(voiceTimer);
+    redials = 0;
     const previous = link;
     link = null;
     previous?.close();
@@ -184,7 +162,7 @@ export function openRoom(game) {
           ? "Room full. Wait for the other rider to leave."
           : reason === "missing"
             ? "Room unavailable. Check the host’s code."
-            : "Couldn’t connect directly. Try a mobile hotspot on one device, then retry.";
+            : "Couldn’t connect. Check both internet connections, then retry.";
       el("#retry").hidden = false;
     }
   }
@@ -218,30 +196,63 @@ export function openRoom(game) {
   }
   window.addEventListener("online", reconnect);
   closed.then(() => window.removeEventListener("online", reconnect));
+  // A call can drop while the race goes on, for example when a phone changes
+  // network. Keep the microphone and ring again before asking the rider to.
+  function redial() {
+    if (done || !stream || !link?.open) return;
+    if (redials < 4) {
+      redials++;
+      voice.textContent = "Reconnecting voice…";
+      clearTimeout(voiceTimer);
+      voiceTimer = setTimeout(broadcast, 1500 * redials);
+      return;
+    }
+    redials = 0;
+    stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+    mic.textContent = "Retry voice";
+    voice.textContent = "Voice disconnected";
+  }
   function broadcast() {
     if (!stream || !link?.open || outgoing || done) return;
+    // Ringing goes through the room service, which may itself be reconnecting.
+    if (!peer.open) {
+      reconnect();
+      return redial();
+    }
     const call = (outgoing = peer.call(link.peer, stream));
+    if (!call) return redial();
     const failed = () => {
-      if (!done && outgoing === call) {
-        outgoing = null;
-        stream.getTracks().forEach((t) => t.stop());
-        stream = null;
-        mic.textContent = "Retry voice";
-        voice.textContent = "Voice disconnected";
-      }
+      if (done || outgoing !== call) return;
+      outgoing = null;
+      call.close();
+      redial();
     };
     call.on("error", failed);
     call.on("close", failed);
+    // The other side cannot say that it never answered.
+    clearTimeout(voiceTimer);
+    voiceTimer = setTimeout(failed, 20000);
+    call.on("iceStateChanged", (state) => {
+      if (done || outgoing !== call || !stream) return;
+      if (state !== "connected" && state !== "completed") return;
+      clearTimeout(voiceTimer);
+      redials = 0;
+      voice.textContent = stream.getAudioTracks()[0].enabled
+        ? "Mic on"
+        : "Muted";
+    });
   }
+  // Voice starts by itself once both riders are in; the browser asks first.
   mic.onclick = async () => {
     if (stream) {
       const track = stream.getAudioTracks()[0];
-      track.enabled = !track.enabled;
+      muted = track.enabled;
+      track.enabled = !muted;
       mic.textContent = track.enabled ? "Mute mic" : "Unmute mic";
       voice.textContent = track.enabled ? "Mic on" : "Muted";
       return;
     }
-    const requestLink = link;
     mic.disabled = true;
     try {
       const s = await navigator.mediaDevices.getUserMedia({
@@ -254,26 +265,30 @@ export function openRoom(game) {
         },
         video: false,
       });
-      if (done || !link?.open || link !== requestLink) {
+      if (done || !link?.open) {
         s.getTracks().forEach((t) => t.stop());
         return;
       }
       stream = s;
       const track = s.getAudioTracks()[0];
+      track.enabled = !muted;
       if ("contentHint" in track) track.contentHint = "speech";
       track.onended = () => {
         if (done || stream !== s) return;
         stream = null;
-        outgoing?.close();
+        clearTimeout(voiceTimer);
+        const call = outgoing;
         outgoing = null;
+        call?.close();
         voice.textContent = "Mic disconnected";
         mic.textContent = "Retry voice";
       };
-      mic.textContent = "Mute mic";
-      voice.textContent = "Mic on";
+      mic.textContent = muted ? "Unmute mic" : "Mute mic";
+      voice.textContent = "Connecting voice…";
+      redials = 0;
       broadcast();
     } catch {
-      voice.textContent = "Allow microphone access and retry.";
+      voice.textContent = "No microphone. Allow access, then tap Join voice.";
     } finally {
       mic.disabled = false;
     }
@@ -290,14 +305,23 @@ export function openRoom(game) {
   }
   el("#listen").onclick = listen;
   function receive(call) {
-    if (!link?.open || call.peer !== link.peer || incoming) {
+    // The friend's side can be ready a moment before this one.
+    if (link && !link.open && call.peer === link.peer) {
+      link.once("open", () => receive(call));
+      return;
+    }
+    if (!link?.open || call.peer !== link.peer) {
       call.close();
       return;
     }
+    // A new call replaces one that this side has not yet noticed is dead.
+    const stale = incoming;
     incoming = call;
+    stale?.close();
     call.on("stream", (s) => {
       if (done || incoming !== call) return;
       remote.srcObject = s;
+      if (!stream) voice.textContent = "Your friend is on voice";
       listen();
     });
     call.on("close", () => {
@@ -305,6 +329,7 @@ export function openRoom(game) {
       incoming = null;
       game.voice(false);
       remote.srcObject = null;
+      if (!stream) voice.textContent = "";
     });
     call.answer();
   }
@@ -428,6 +453,7 @@ export function openRoom(game) {
         ? "2 / 2 · You ride red. Blue is ready."
         : "2 / 2 · You ride blue. Waiting for red to start.";
       start.hidden = !host;
+      if (!stream && !mic.disabled) mic.click();
     });
   }
   async function open(create) {
@@ -449,7 +475,7 @@ export function openRoom(game) {
         ),
       20000,
     );
-    const config = await rtcConfig();
+    const config = await rtcConfig(import.meta.env.VITE_ICE_ENDPOINT);
     if (done) return;
     peer = new Peer("db6-" + (host ? code : "guest-" + randomCode()), {
       secure: true,

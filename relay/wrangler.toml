@@ -1,0 +1,12 @@
+name = "dragon-booster-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://mrarun005.github.io"
+
+# 20 rooms a minute from one address. Mobile carriers share addresses.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

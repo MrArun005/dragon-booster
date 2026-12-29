@@ -82,16 +82,27 @@ Each bike has a dedicated [field recording](public/recordings.md), pitched with 
 
 Open the standalone HTML in Chrome on each computer. Choose Multiplayer and create or join with the eight-character code. Share it only with the other rider. Red hosts and starts the race. Blue joins. Both ride stock Bolts with 60 boost on a 1.6 km Ocean Drive sprint. First across wins. Keep both tabs active during play. The host can start a rematch. Multiplayer leaves campaign progress alone.
 
-Join voice requests microphone access. Each rider can mute independently. Leave room ends both the race and voice. For hosted builds, use HTTPS or localhost for microphone access.
+Voice chat starts by itself when both riders are in the room, after the browser asks for microphone access. Each rider can mute independently, and a mute survives reconnecting. A dropped call rings again by itself. Leave room ends both the race and voice. For hosted builds, use HTTPS or localhost for microphone access.
 
-PeerJS Cloud handles discovery. Game inputs and voice travel over WebRTC. Internet is required and restrictive networks may prevent a direct connection. No dedicated relay or persistent room server is included. Open the standalone file with #host appended to its URL to immediately create a fresh room.
+PeerJS Cloud handles discovery. Game inputs and voice travel over WebRTC. Internet is required and restrictive networks may prevent a direct connection. Open the standalone file with #host appended to its URL to immediately create a fresh room.
 
 ### Connecting across networks
 
-The published game uses PeerJS Cloud for room discovery, STUN to find a direct route, and WebRTC for voice and game traffic. A direct connection can work across countries. Some mobile, campus and corporate networks require a TURN relay. Without one, those players may see a timeout. Voice is independent of distance between bikes. When the other rider's audio plays, the game lowers its own volume.
+The published game uses PeerJS Cloud for room discovery, STUN to find a direct route, and WebRTC for voice and game traffic. A direct connection can work across countries. Some mobile, campus and corporate networks require a TURN relay. Voice is independent of distance between bikes. When the other rider's audio plays, the game lowers its own volume.
 
-For optional relay support, set the GitHub Actions repository variable VITE_ICE_ENDPOINT to a public HTTPS endpoint and rebuild Pages. The endpoint should allow the Pages origin and return a JSON iceServers array of TURN entries with urls, username and credential. Issue short-lived credentials server-side and rate-limit requests. The endpoint URL appears in public JavaScript. Never put a permanent key in that URL or the repository.
+Out of the box the game falls back on the shared relays that PeerJS offers in Europe and the US. They are best effort. For dependable play, set up your own.
 
-If a join fails, the guest retries twice automatically. The host keeps the same code. A lost game connection returns both riders to the lobby and releases the microphones. Join voice again after reconnecting.
+### Voice relay
+
+`relay/` is a small Cloudflare Worker that issues six-hour TURN credentials, so that the permanent key never reaches the browser. Cloudflare routes each player to a nearby location.
+
+1. In the Cloudflare dashboard, open Realtime, then TURN, and create a TURN key. Keep its ID and token.
+2. In `relay/`, run `npx wrangler deploy`, then `npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put TURN_KEY_TOKEN`.
+3. In the GitHub repository, open Settings, Secrets and variables, Actions, Variables. Add `VITE_ICE_ENDPOINT` with the Worker's https address.
+4. Run the "Publish the game" workflow again.
+
+The Worker answers only the origins in `ALLOWED_ORIGINS` and limits requests per address. The origin check keeps other sites out, not scripts, so watch the usage in the dashboard. The standalone HTML file has no web origin and uses the shared relays.
+
+If a join fails, the guest retries twice automatically. The host keeps the same code. A lost game connection returns both riders to the lobby and releases the microphones. Voice comes back when the riders reconnect.
 
 To check recovery, interrupt the first guest connection during negotiation, restore connectivity and verify that both browsers show 2 / 2 with the original code. Start a race, leave as guest, then rejoin with that code. Neither a failed voice call nor a third rider should displace the connected pair.
