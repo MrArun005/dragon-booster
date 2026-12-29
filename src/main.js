@@ -204,13 +204,15 @@ async function finishBoot(){
 }
 async function main() {
   let createRoom=/^#host(-[A-HJ-NP-Z2-9]{8})?$/.test(location.hash);
+  // An invite link is the game's address with # and the room code.
+  let invite=/^#([A-HJ-NP-Z2-9]{8})$/i.exec(location.hash)?.[1].toUpperCase();
   preloadSound(save.data.bike);
   await stage(2,'Preparing riders');riders();
   await stage(3,'Gathering spectators');crowd();
   await stage(4,'Building the route');
   requestAnimationFrame(frame); const only = q.get('chapter'); if (only !== null) { save.store = null; load(CHAPTERS[+only]); await finishBoot(); for (;;) await run(CHAPTERS[+only], 0); }
   for (;;) {
-    load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { await finishBoot(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = createRoom ? "room" : await pages.title(save); audio.wake(); audio.music('menu');
+    load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { await finishBoot(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = createRoom || invite ? "room" : await pages.title(save); audio.wake(); audio.music('menu');
     if(c==='room'){
       room=openRoom({
         voice: active=>audio.voice(active),
@@ -225,6 +227,10 @@ async function main() {
           state='menu'; ended=null; hud.count(''); hud.show(false); input.show(false); audio.hush(); audio.music('menu');
         }
       });
+      if(invite){
+        room.invite(invite); invite=null;
+        history.replaceState(null,'',location.href.split('#')[0]);
+      }
       if(createRoom){
         createRoom=false;
         const address=location.href.split('#')[0];

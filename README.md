@@ -80,7 +80,7 @@ Each bike has a dedicated [field recording](public/recordings.md), pitched with 
 
 ## Multiplayer and voice
 
-Open the standalone HTML in Chrome on each computer. Choose Multiplayer and create or join with the eight-character code. Share it only with the other rider. Red hosts and starts the race. Blue joins. Both ride stock Bolts with 60 boost on a 1.6 km Ocean Drive sprint. First across wins. Keep both tabs active during play. The host can start a rematch. Multiplayer leaves campaign progress alone.
+Open the standalone HTML in Chrome on each computer. Choose Multiplayer and create or join with the eight-character code. Tap the code to send an invite link, which is the game's address with `#` and the code. Share it only with the other rider. Red hosts and starts the race. Blue joins. Both ride stock Bolts with 60 boost on a 1.6 km Ocean Drive sprint. First across wins. Keep both tabs active during play. The host can start a rematch. Multiplayer leaves campaign progress alone.
 
 Voice chat starts by itself when both riders are in the room, after the browser asks for microphone access. Each rider can mute independently, and a mute survives reconnecting. A dropped call rings again by itself. Leave room ends both the race and voice. For hosted builds, use HTTPS or localhost for microphone access.
 

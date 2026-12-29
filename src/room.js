@@ -40,7 +40,7 @@ export function openRoom(game) {
  <p>Miami · 1.6 km · Bolt 350</p>
  <div id="entry"><button id="create">Create room</button>
  <form><input aria-label="Room code" placeholder="Room code" maxlength="8" autocomplete="off" spellcheck="false"><button>Join</button></form></div>
- <div id="ticket" hidden><button id="code"></button><p id="copy">Tap the code to copy</p></div>
+ <div id="ticket" hidden><button id="code"></button><p id="copy">Tap the code to send an invite link</p></div>
  <p id="notice" role="status">Open this game on both devices and share a room code. Voice chat turns on when you are both in. You can mute at any time.</p>
  <button id="retry" hidden>Retry join</button> <button id="start" hidden>Start race</button>
  </article>
@@ -521,11 +521,19 @@ export function openRoom(game) {
     });
   }
   el("#code").onclick = async () => {
+    // A local file has no address that a friend could open.
+    const web = location.protocol.startsWith("http");
+    const text = web ? location.href.split(/[?#]/)[0] + "#" + code : code;
     try {
-      await navigator.clipboard.writeText(code);
-      el("#copy").textContent = "Copied";
-    } catch {
-      el("#copy").textContent = "Share the code above";
+      if (web && navigator.share && matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ url: text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      el("#copy").textContent = web ? "Invite link copied" : "Copied";
+    } catch (error) {
+      if (error?.name !== "AbortError")
+        el("#copy").textContent = "Share the code above";
     }
   };
   el("#create").onclick = () => open(true);
@@ -537,6 +545,11 @@ export function openRoom(game) {
   return {
     closed,
     tick,
+    // The friend still taps Join: phones allow sound only after a tap.
+    invite(value) {
+      el("input").value = value;
+      notice.textContent = "Your friend invited you. Tap Join, then allow the microphone to talk.";
+    },
     setRace(r) {
       current = r;
     },
