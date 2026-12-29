@@ -41,14 +41,16 @@ export function openRoom(game) {
   const panel = document.createElement("section");
   panel.id = "duel";
   panel.innerHTML = `<article>
- <header>DRAGON BOOSTER &nbsp; / &nbsp; 1 VS 1</header>
- <h2>Ocean Drive</h2>
- <p>Miami · 1.6 km · Bolt 350</p>
+ <header>DRAGON BOOSTER &nbsp; / &nbsp; TWO RIDERS</header>
+ <h2>Ride together</h2>
+ <p>Race each other, or play the story as a team.</p>
  <div id="entry"><button id="create">Create room</button>
  <form><input aria-label="Room code" placeholder="Room code" maxlength="8" autocomplete="off" spellcheck="false"><button>Join</button></form></div>
  <div id="ticket" hidden><button id="code"></button><p id="copy">Tap the code to send an invite link</p></div>
  <p id="notice" role="status">Open this game on both devices and share a room code. Voice chat turns on when you are both in. You can mute at any time.</p>
- <button id="retry" hidden>Retry join</button> <button id="start" hidden>Start race</button>
+ <button id="retry" hidden>Retry join</button> 
+ <div id="choices" hidden><button id="story">Story together</button><button id="start">Race 1 vs 1</button>
+ <label id="pick">Chapter <select></select></label></div>
  </article>
  <footer><button id="mic" hidden>Join voice</button><span id="voice"></span><button id="listen" hidden>Hear rider</button><button id="exit">Back</button></footer>
  <audio autoplay playsinline></audio>`;
@@ -58,6 +60,9 @@ export function openRoom(game) {
     voice = el("#voice"),
     remote = el("audio"),
     start = el("#start"),
+    story = el("#story"),
+    choices = el("#choices"),
+    pick = el("#pick"),
     notice = el("#notice");
   let peer,
     link,
@@ -77,6 +82,14 @@ export function openRoom(game) {
     done = false,
     racing = false,
     ready = false,
+    plan = null,
+    turn = 0,
+    here = false,
+    there = false,
+    showing = Promise.resolve(),
+    since = 0,
+    lap = 0,
+    asked = false,
     other = neutral(),
     mine = neutral(),
     outbox = [],
@@ -90,7 +103,8 @@ export function openRoom(game) {
   };
   function stop() {
     racing = false;
-    ready = false;
+    ready = here = there = false;
+    turn++;
     other = neutral();
     panel.classList.remove("riding");
     game.stop();
@@ -114,7 +128,7 @@ export function openRoom(game) {
     if (message) {
       el("#entry").hidden =
         el("#ticket").hidden =
-        start.hidden =
+        choices.hidden =
         mic.hidden =
         el("#listen").hidden =
           true;
@@ -147,11 +161,13 @@ export function openRoom(game) {
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
     remote.srcObject = null;
-    mic.hidden = start.hidden = el("#listen").hidden = true;
+    mic.hidden = choices.hidden = el("#listen").hidden = true;
+    panel.classList.remove("paired");
     mic.textContent = "Join voice";
     voice.textContent = "";
-    start.disabled = false;
-    start.textContent = "Start race";
+    start.disabled = story.disabled = false;
+    start.textContent = "Race 1 vs 1";
+    if (host && code) el("#ticket").hidden = false;
   }
   function lost(c, reason) {
     if (done || c !== link) return;
@@ -353,20 +369,60 @@ export function openRoom(game) {
     outbox = [];
     unsent = 0;
     play = new Playback();
+    since = lap = 0;
+    asked = false;
     panel.classList.add("riding");
-    game.start();
+    game.start(plan);
   }
-  function result(red, time) {
+  /** The race is over: say so, and let either rider start the next one. */
+  function result(m) {
+    const last = plan;
     stop();
-    notice.textContent =
-      (red === host ? "You won! " : "You finished second. ") +
-      (red ? "Red" : "Blue") +
-      " won in " +
-      time.toFixed(2) +
-      " s.";
-    start.textContent = "Race again";
-    start.hidden = !host;
-    start.disabled = false;
+    if (last.mode === "duel") {
+      const { red, time } = m;
+      offer(
+        (red === host ? "You won! " : "You finished second. ") +
+          (red ? "Red" : "Blue") +
+          " won in " +
+          time.toFixed(2) +
+          " s.",
+      );
+      start.textContent = "Race again";
+      return;
+    }
+    // The story goes on: what people say afterwards, and each rider's own save.
+    panel.classList.add("riding");
+    const now = turn;
+    showing = game.finish(last, m.over).then((text) => {
+      if (done || turn !== now) return;
+      panel.classList.remove("riding");
+      offer(text);
+    });
+  }
+  /** What both riders see between races. */
+  function offer(text) {
+    if (!link?.open) return;
+    notice.textContent = text;
+    panel.classList.add("paired");
+    el("#ticket").hidden = true;
+    choices.hidden = false;
+    start.disabled = story.disabled = false;
+    pick.hidden = !host;
+    const next = game.chapters();
+    story.textContent =
+      host && next.at < next.titles.length && next.at > 0
+        ? "Story together · Chapter " + (next.at + 1)
+        : "Story together";
+    pick.querySelector("select").replaceChildren(
+      ...next.titles
+        .slice(0, next.at + 1)
+        .map((title, n) => new Option(n + 1 + ". " + title, n)),
+    );
+    pick.querySelector("select").value = Math.min(
+      next.at,
+      next.titles.length - 1,
+    );
+    panel.scrollTop = 0;
   }
   // One ordered channel carries the exact time steps and both sets of controls.
   // Only the host decides when the finish line was crossed.
@@ -377,27 +433,28 @@ export function openRoom(game) {
   function read(m) {
     if (!m || done) return;
     if (host) {
+      if (m.type === "want" && (m.mode === "duel" || m.mode === "story"))
+        launch(m.mode);
       if (m.type === "ready" && ready) {
         if (m.version !== VERSION) {
           stop();
-          start.disabled = false;
-          notice.textContent = OUTDATED;
+          offer(OUTDATED);
           return;
         }
-        send({ type: "go" });
-        begin();
+        there = true;
+        go();
       }
       if (m.type === "input" && racing) other = controls(m, other);
+      if (m.type === "resync" && racing) asked = true;
     } else {
-      if (m.type === "prepare" && !racing && !ready) {
+      if (m.type === "prepare" && !racing) {
         if (m.version !== VERSION) {
           notice.textContent = OUTDATED;
           return;
         }
-        ready = true;
-        game.prepare(true);
-        send({ type: "ready", version: VERSION });
+        prepare(m.plan);
       }
+      if (m.type === "wait" && !racing && !ready) offer("Your friend is still reading. Try again in a moment.");
       if (m.type === "go" && ready) begin();
       if (m.type === "steps" && racing && Array.isArray(m.steps))
         for (const step of m.steps)
@@ -406,9 +463,11 @@ export function openRoom(game) {
               dt: step.dt,
               red: controls(step.red),
               blue: controls(step.blue),
+              check: step.check,
+              state: step.state,
             });
-      if (m.type === "result" && racing && Number.isFinite(m.time))
-        result(m.red, m.time);
+      if (m.type === "result" && racing && (m.over || Number.isFinite(m.time)))
+        result(m);
     }
   }
   // Thirty messages a second are enough, and a phone's network copes better.
@@ -424,37 +483,98 @@ export function openRoom(game) {
         mine = neutral();
         unsent = 0;
       }
-      return play.advance(real, (step) =>
-        advance(race, step.dt, step.red, step.blue),
-      );
+      return play.advance(real, (step) => {
+        advance(race, step.dt, step.red, step.blue);
+        // Two kinds of browser can round differently. Notice, and ask for repair.
+        if (step.state) {
+          race.restore(step.state);
+          asked = false;
+        } else if (step.check && !asked && !race.agrees(step.check)) {
+          asked = true;
+          send({ type: "resync" });
+        }
+      });
     }
     const dt = short(real),
       red = controls(input);
     if (!dt) return 0;
-    outbox.push({ dt, red, blue: { ...other } });
+    const step = { dt, red, blue: { ...other } };
+    outbox.push(step);
     advance(race, dt, red, other);
     other.kick = other.punch = false;
-    if (unsent >= PACE || race.over) {
+    lap += dt;
+    if (asked) {
+      step.state = race.snapshot();
+      asked = false;
+      lap = 0;
+    } else if (lap > 1) {
+      step.check = race.check();
+      lap = 0;
+    }
+    // Leave a moment to see the finish before the race is put away.
+    if (race.over) since += dt;
+    if (unsent >= PACE || since > 2.5) {
       send({ type: "steps", steps: outbox });
       outbox = [];
       unsent = 0;
     }
-    if (race.over) {
-      const red = race.order[0] === race.player,
-        time = race.over.time;
-      send({ type: "result", red, time });
-      result(red, time);
+    if (since > 2.5) {
+      const m = { type: "result" };
+      if (plan.mode === "duel") {
+        m.red = race.order[0] === race.player;
+        m.time = race.over.time;
+      } else {
+        const { goals, ...over } = race.over;
+        m.over = over;
+      }
+      send(m);
+      result(m);
     }
     return dt;
   }
-  start.onclick = () => {
-    if (!host || !link?.open || ready || racing) return;
-    start.disabled = true;
+  /** Either rider may ask. The host decides what is raced and both get ready. */
+  async function launch(mode) {
+    if (!link?.open || ready || racing) return;
+    start.disabled = story.disabled = true;
+    if (!host) {
+      notice.textContent = "Asking your friend…";
+      send({ type: "want", mode });
+      setTimeout(() => {
+        if (!done && !ready && !racing) start.disabled = story.disabled = false;
+      }, 4000);
+      return;
+    }
+    if (panel.classList.contains("riding")) return send({ type: "wait" });
+    const next = game.plan(mode, Number(pick.querySelector("select").value));
+    send({ type: "prepare", version: VERSION, plan: next });
+    prepare(next);
+  }
+  async function prepare(next) {
     ready = true;
+    here = there = false;
+    const now = ++turn;
+    // The last chapter's closing words come first.
+    await showing;
+    if (done || now !== turn) return;
+    plan = next;
     notice.textContent = "Getting both bikes ready…";
-    game.prepare(false);
-    send({ type: "prepare", version: VERSION });
-  };
+    choices.hidden = true;
+    if (plan.mode === "story") panel.classList.add("riding");
+    await game.prepare(plan, !host);
+    if (done || now !== turn) return;
+    panel.classList.remove("riding");
+    notice.textContent = "Waiting for your friend to be ready…";
+    here = true;
+    if (host) go();
+    else send({ type: "ready", version: VERSION });
+  }
+  function go() {
+    if (!here || !there) return;
+    send({ type: "go" });
+    begin();
+  }
+  start.onclick = () => launch("duel");
+  story.onclick = () => launch("story");
   function connect(c) {
     if (!c || done) return;
     if (link && !link.open && link.peer === c.peer) release();
@@ -489,10 +609,11 @@ export function openRoom(game) {
       retries = 0;
       clearTimeout(timeout);
       mic.hidden = false;
-      notice.textContent = host
-        ? "2 / 2 · You ride red. Blue is ready."
-        : "2 / 2 · You ride blue. Waiting for red to start.";
-      start.hidden = !host;
+      offer(
+        host
+          ? "2 / 2 · You ride red. Blue is ready."
+          : "2 / 2 · You ride blue. Red is ready.",
+      );
       if (!stream && !mic.disabled) mic.click();
     });
   }
@@ -580,6 +701,12 @@ export function openRoom(game) {
     open(false);
   };
   el("input").onkeydown = (e) => e.stopPropagation();
+  pick.querySelector("select").onkeydown = (e) => e.stopPropagation();
+  pick.onchange = () => {
+    story.textContent =
+      "Story together · Chapter " +
+      (Number(pick.querySelector("select").value) + 1);
+  };
   return {
     closed,
     tick,

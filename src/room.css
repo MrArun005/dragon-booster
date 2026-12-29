@@ -97,3 +97,55 @@
   padding: 9px;
   font-size: 13px;
 }
+#duel #choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#duel [hidden] {
+  display: none;
+}
+#duel #story {
+  background: var(--gold);
+  color: var(--ink);
+}
+#duel button:disabled {
+  opacity: 0.5;
+}
+#duel #pick {
+  flex-basis: 100%;
+  font-size: 15px;
+}
+#duel select {
+  font: bold 15px system-ui;
+  max-width: 260px;
+  padding: 9px;
+  color: var(--cream);
+  background: #372f29;
+  border: 0;
+  border-radius: 5px;
+}
+/* Between races the buttons must fit on a phone held sideways. */
+#duel.paired h2,
+#duel.paired h2 + p {
+  display: none;
+}
+#duel.paired #notice {
+  font-size: 20px;
+}
+@media (max-height: 480px) {
+  #duel {
+    padding: 3vh 5vw;
+  }
+  #duel h2 {
+    font-size: 34px;
+  }
+  #duel #create,
+  #duel #code {
+    margin-top: 8px;
+  }
+  #duel #notice {
+    margin: 8px 0;
+  }
+}

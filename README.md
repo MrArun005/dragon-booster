@@ -49,6 +49,7 @@ A gamepad works. On a phone, or with `?touch`, buttons appear on the glass.
 ## Where things are
 
 - `src/sim/`: the rules, with no drawing in them. `race.js` can run in Node.
+- `src/room.js`: rooms, voice and what is sent between two riders.
 - `src/story/`: the chapters, the cast, and how a chapter becomes a race.
 - `src/render/sculpt.js`: shapes as distance functions, and the mesh over them.
   `figure.js` riders, `bikes3d.js` motorcycles, `vehicles.js` traffic,
@@ -80,7 +81,12 @@ Each bike has a dedicated [field recording](public/recordings.md), pitched with 
 
 ## Multiplayer and voice
 
-Open the standalone HTML in Chrome on each computer. Choose Multiplayer and create or join with the eight-character code. Tap the code to send an invite link, which is the game's address with `#` and the code. Share it only with the other rider. Red hosts and starts the race. Blue joins. Both ride stock Bolts with 60 boost on a 1.6 km Ocean Drive sprint. First across wins. Keep both tabs active during play. The host can start a rematch. Multiplayer leaves campaign progress alone.
+Open the standalone HTML in Chrome on each computer. Choose Multiplayer and create or join with the eight-character code. Tap the code to send an invite link, which is the game's address with `#` and the code. Share it only with the other rider. Red hosts and Blue joins. Keep both tabs active during play. After every race both riders stay in the room, and either can start the next one.
+
+- **Race 1 vs 1:** stock Bolts with 60 boost on a 1.6 km Ocean Drive sprint. First across wins. It leaves campaign progress alone.
+- **Story together:** the chapters of the story as a team, on the host's bike. The host picks the chapter. Knockouts, parcels and style add up, the better place counts, and friends cannot hurt each other. Each rider's own save gets the reward.
+
+The host's machine runs the race. The guest plays the same steps a moment later at an even pace (`src/playback.js`). Once a second the guest compares notes, and asks for a full copy if the two have drifted apart.
 
 Voice chat starts by itself when both riders are in the room, after the browser asks for microphone access. Each rider can mute independently, and a mute survives reconnecting. A dropped call rings again by itself. Leave room ends both the race and voice. For hosted builds, use HTTPS or localhost for microphone access.
 

@@ -5,7 +5,7 @@ const LINES = [-6, -4.8, -3.5, -2.2, -0.9, 0.4, 1.7, 3, 4.3, 5.6];
 
 /** Who `r` would like to hit: the closest one in reach of a fight. */
 function prey(r, race) {
-  let best = null, bd = 15; const seen = r.cop ? [race.player] : race.riders;
+  let best = null, bd = 15; const seen = r.cop ? race.team : race.riders;
   for (const o of seen) { if (o === r || o.state !== 'ride' || o.cop && r.cop) continue; const g = Math.abs(o.s - r.s) - (o.human ? 5 : 0) - (r.human && o.name === race.goal.target ? 12 : 0) - (o.lastHitBy === r ? 2 : 0); if (g < bd) { bd = g; best = o; } }
   return best;
 }
@@ -35,12 +35,13 @@ export function think(r, race, dt) {
     m.stuck = best > 11;
   }
   const v = Math.max(9, r.v), aim = clamp((m.line - r.d) * 1.9, -10, 10) / v; c.steer = clamp((aim - r.psi) * 9 + race.track.bend(r.s) * v * 0.75, -1, 1);
-  let pace = r.human ? r.bike.top * 1.3 : r.pace * (1 + (race.player.s > r.s ? Math.min(0.15, (race.player.s - r.s) / 700) : Math.max(r.waits ? -0.34 : -0.13, (race.player.s - r.s) / (r.tether ?? 900))));
+  const you = race.near(r);
+  let pace = r.human ? r.bike.top * 1.3 : r.pace * (1 + (you.s > r.s ? Math.min(0.15, (you.s - r.s) / 700) : Math.max(r.waits ? -0.34 : -0.13, (you.s - r.s) / (r.tether ?? 900))));
   if (r.human) { const w = race.goal.chase ? race.find(race.goal.chase) : null; if (w && r.s > w.s - 8) pace = w.v - 1; else if (m.foe && (race.goal.downs > r.downs || race.goal.target) && Math.abs(m.foe.s - r.s) < 14) pace = m.foe.v + (m.foe.s - r.s) * 1.4; else if (race.goal.target || race.goal.downs > r.downs) { const t = race.goal.target ? race.find(race.goal.target) : race.riders.find((o) => !o.cop && o !== r && o.state === 'ride' && o.s < r.s && o.s > r.s - 160); if (t && t.s < r.s - 4) pace = Math.min(pace, 38); } }      // the machine that tests the game plays for the goal too
   const foe = m.foe, near = foe && foe.state === 'ride' ? foe.s - r.s : 99;
   if (!r.human && Math.abs(near) < 9 && Math.abs(foe.d - r.d) < 4) pace = Math.min(pace * 1.06, foe.v + near * 1.6);          // alongside: match them
-  if (r.rage && Math.abs(race.player.s - r.s) < 420) pace = Math.max(27, race.player.v + clamp((race.player.s + 0.8 - r.s) * 0.4, -13, 15));      // came for the player: neither runs away nor is left behind
-  if (r.cop) { const p = race.player, g = p.s - r.s; pace = p.state === 'ride' ? Math.max(18, p.v + clamp(g * 0.6, -9, 11)) : clamp(g * 1.2, 0, r.bike.top); }
+  if (r.rage && Math.abs(you.s - r.s) < 420) pace = Math.max(27, you.v + clamp((you.s + 0.8 - r.s) * 0.4, -13, 15));      // came for the player: neither runs away nor is left behind
+  if (r.cop) { const p = you, g = p.s - r.s; pace = p.state === 'ride' ? Math.max(18, p.v + clamp(g * 0.6, -9, 11)) : clamp(g * 1.2, 0, r.bike.top); }
   if (m.stuck) pace = Math.min(pace, 21);
   c.gas = r.v < pace ? 1 : 0; c.brake = r.v > pace + 4 ? 1 : 0;
   if (r.human && r.rush > 45) c.rush = true;

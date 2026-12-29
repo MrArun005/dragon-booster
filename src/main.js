@@ -5,7 +5,7 @@ import {kit as crowd} from './render/folk.js';
 import {preloadSound} from './recordings.js';
 import { workshop } from './ui/workshop.js';
 import { route } from './story/endless.js';
-import { BIKES } from './sim/bikes.js';
+import { BIKES, PARTS } from './sim/bikes.js';
 import * as THREE from 'three';
 import './ui/style.css';
 import {installMixer} from './ui/mixer.js';
@@ -23,7 +23,8 @@ import { damp } from './core/math.js';
 const q = new URLSearchParams(location.search), canvas = document.getElementById('gl'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const save = new Save(), audio = new Audio(save.data.sound), input = new Input(), hud = new Hud(), talk = new Talk(audio), pages = new Pages(audio), fade = document.getElementById('fade'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let race = null, view = null, state = 'menu', slow = 1, slowT = 0, talked = new Set(), chapter = null, ended = null, bot = q.has('bot');
+/** `sim` runs the race; `race` is how the rider at this screen sees it. */
+let sim = null, race = null, view = null, state = 'menu', slow = 1, slowT = 0, talked = new Set(), chapter = null, ended = null, bot = q.has('bot');
 
 /* ---------------------------------------------- the picture, as big as the machine can draw smoothly */
 const post = new Post(renderer), phone = input.touch, LEVELS = [1.35, 1.1, 0.9, 0.75, 0.62], /* a phone has many tiny pixels: count millions of them instead */ MILLIONS = [1.5, 1.05, 0.75, 0.52, 0.38], EXTRAS = phone ? [0, 1, 1, 2, 2] : [0, 0, 1, 1, 2]; let level = 1; const frames = [];
@@ -38,7 +39,7 @@ function watch(ms) {
 addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250)); size();
 
 /* ------------------------------------------------------------------- races */
-function load(ch, seed = 0, ease = 0) { view?.dispose(); chapter = ch; race = buildRace(ch, { bikeId: ch.loan ?? save.data.bike, parts: ch.loan ? (ch.trial ? save.data.owned[ch.loan] ?? {} : {}) : save.parts, seed, ease }); view = new View(renderer, race, { post, lite: phone }); view.closeCam = closeCam; view.world.onThunder = () => audio.play('thunder'); talked = new Set(); ended = null; slow = 1; slowT = 0; frames.length = 0; view.update(0, 0.016); }
+function load(ch, seed = 0, ease = 0, pair = null) { view?.dispose(); chapter = ch; sim = race = buildRace(ch, { bikeId: ch.loan ?? save.data.bike, parts: ch.loan ? (ch.trial ? save.data.owned[ch.loan] ?? {} : {}) : save.parts, seed, ease, ...pair }); if (pair?.guest) race = Object.create(sim, { player: { value: sim.blue } }); view = new View(renderer, race, { post, lite: phone }); view.closeCam = closeCam; view.world.onThunder = () => audio.play('thunder'); talked = new Set(); ended = null; slow = 1; slowT = 0; frames.length = 0; view.update(0, 0.016); }
 /** The browser may take the graphics card away when memory runs short. When it gives it back, the place is built again around the same race. */
 let held = null;
 canvas.addEventListener('webglcontextlost', () => { if (state !== 'load') held = state; state = 'load'; });
@@ -52,17 +53,17 @@ const buzz = (p) => { try { if (phone) navigator.vibrate?.(p); } catch { /* not 
 function events() {
   const p = race.player; for (const e of race.events) {
     const mine = e.r === p, far = e.r ? Math.abs(e.r.s - p.s) : 0, v = Math.max(0, 1 - far / 70); view.event(e);
-    if (e.type === 'fans') { hud.pop('CROWD BOOST <em>+18</em>'); audio.play('coin'); }
+    if (e.type === 'fans' && mine) { hud.pop('CROWD BOOST <em>+18</em>'); audio.play('coin'); }
     if (e.type === 'count') { hud.count(e.n || 'GO!'); audio.play(e.n ? 'beep' : 'go'); if (!e.n) setTimeout(() => hud.count(''), 750); }
     if (e.type === 'swing') audio.play('swing', v); if (e.type === 'hit') { audio.play(e.kind === 'club' || e.kind === 'chain' ? e.kind : 'hit', v); if (e.o === p) { hud.hurt(); buzz(45); } else if (mine) buzz(18); if (mine) slowT = Math.max(slowT, 0.045); }
     if (e.type === 'crash') { audio.play('crash', mine ? 1 : v * 0.7); if (mine) { slowT = 0.5; buzz(160); line('crash'); if (e.why === 'car') hud.pop('CRASH!'); } }
-    if (e.type === 'down' && mine) { slowT = view.takedown(e.o) ? 0.95 : 0.6; hud.pop(`<em>${e.o.name}</em> IS OFF!`); buzz([30, 40, 60]); line('down'); }
-    if (e.type === 'near') { audio.play('near'); hud.pop('CLOSE!'); } if (e.type === 'air') hud.pop(`AIR ${e.air.toFixed(1)} s`); if (e.type === 'land' && mine) audio.play('land', Math.min(1, e.hard / 9)); if (e.type === 'scrape' && v > 0.4) audio.play('scrape', v);
-    if (e.type === 'grab') { audio.play(e.o.kind === 'cash' ? 'coin' : 'cash'); if (e.o.kind !== 'cash') hud.pop({ flame: '+ BOOST', heart: '+ HEALTH', parcel: `PARCEL <em>${Math.min(race.parcels, chapter.goal.grab)}/${chapter.goal.grab}</em>` }[e.o.kind]); }
+    if (e.type === 'down' && mine) { slowT = !room && view.takedown(e.o) ? 0.95 : 0.6; hud.pop(`<em>${e.o.name}</em> IS OFF!`); buzz([30, 40, 60]); line('down'); }
+    if (e.type === 'near' && mine) { audio.play('near'); hud.pop('CLOSE!'); } if (e.type === 'air' && mine) hud.pop(`AIR ${e.air.toFixed(1)} s`); if (e.type === 'land' && mine) audio.play('land', Math.min(1, e.hard / 9)); if (e.type === 'scrape' && v > 0.4) audio.play('scrape', v);
+    if (e.type === 'grab' && (mine || e.o.kind === 'parcel')) { audio.play(e.o.kind === 'cash' ? 'coin' : 'cash'); if (e.o.kind !== 'cash') hud.pop({ flame: '+ BOOST', heart: '+ HEALTH', parcel: `PARCEL <em>${Math.min(race.parcels, chapter.goal.grab)}/${chapter.goal.grab}</em>` }[e.o.kind]); }
     if (e.type === 'bank' && e.pay >= 50) { hud.pop(`STYLE <em>+₹${e.pay}</em>`); audio.play('cash'); } if (e.type === 'dropped' && e.pay >= 50) hud.pop('CHAIN LOST'); if (e.type === 'launch' && mine) { audio.play('rush'); buzz(30); }
     if (e.type === 'out') { hud.pop(`<em>${e.r.name.toUpperCase()}</em> IS OUT. ${e.left} LEFT`); audio.play('good'); }
     if (e.type === 'steal') { if (mine) { hud.pop(`YOU TOOK THE <em>${e.weapon.toUpperCase()}</em>`); line('steal'); } else if (e.o === p) hud.pop('THEY TOOK IT!'); } if (e.type === 'siren') line('siren'); if (e.type === 'lost') line('lost');
-    if (e.type === 'over' && !room) { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY', out: 'YOU WERE LAST' }[e.why] ?? missed(e).toUpperCase()); }
+    if (e.type === 'over') { if (!room) ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY', out: 'YOU WERE LAST' }[e.why] ?? missed(e).toUpperCase()); }
   } race.events.length = 0; for (const t of chapter.talk ?? []) if (typeof t[0] === 'number' && !talked.has(t) && race.running && race.progress >= t[0]) line(t[0]);
   const tip = remind(race, talked); if (tip) hud.radio(...tip, true);
 }
@@ -72,7 +73,7 @@ renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
 let last = performance.now(), rushed = false;
 function frame(now) {
   requestAnimationFrame(frame); const ms = Math.max(0, now - last), real = Math.min(0.1, ms / 1000); last = now; if (!view || state === 'pause' || state === 'load' || document.hidden) return; if (state === 'race') watch(ms);
-  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = room ? room.tick(race,real,input.read(real)) : real * slow; if(!room) race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; const back = room?.glide(race); view.update(dt, real); back?.(); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
+  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = room ? room.tick(sim,real,input.read(real)) : real * slow; if(!room) race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; const back = room?.glide(sim); view.update(dt, real); back?.(); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
   else { view.speechIndex=talk.n; view.talking = talk.on && talk.n < talk.text.length; view.update(real, real); audio.ride(race, true, view.theme); }
 }
 
@@ -202,6 +203,9 @@ async function finishBoot(){
   boot.style.pointerEvents='none';
   boot.animate([{opacity:1},{opacity:0}],{duration:260}).finished.then(()=>boot.remove());
 }
+/** A whole number from 0 to `most`, whatever the other machine sent. */
+const whole=(n,most)=>Math.max(0,Math.min(most,Math.floor(Number(n)||0)));
+const losses={}; let tries=0;
 async function main() {
   let createRoom=/^#host(-[A-HJ-NP-Z2-9]{8})?$/.test(location.hash);
   // An invite link is the game's address with # and the room code.
@@ -216,14 +220,41 @@ async function main() {
     if(c==='room'){
       room=openRoom({
         voice: active=>audio.voice(active),
-        prepare(guest){
-          load({...CHAPTERS[0],duel:true,guest,loan:'bolt',title:'Ocean Drive',length:1600,goal:{place:1},field:0,rivals:[],talk:[]});
-          view.mode='chase'; view.first=true;
+        chapters: ()=>({titles:CHAPTERS.map(ch=>ch.title),at:Math.min(save.data.chapter,CHAPTERS.length-1)}),
+        /** The host's choice, as plain data for both machines. */
+        plan(mode,index){
+          if(mode==='duel') return {mode};
+          const lost=losses[index]??0;
+          return {mode,index,ease:lost,seed:tries++,bike:save.data.bike,parts:save.parts};
+        },
+        async prepare(plan,guest){
+          if(phone && level<2){ level=2; size(); }   // calls and a race share a phone's processor
+          if(plan.mode==='duel') load({...CHAPTERS[0],duel:true,guest,loan:'bolt',title:'Ocean Drive',length:1600,goal:{place:1},field:0,rivals:[],talk:[]});
+          else {
+            const ch=CHAPTERS[whole(plan.index,CHAPTERS.length-1)], bikeId=BIKES.find(b=>b.id===plan.bike)?.id??'bolt';
+            const parts=Object.fromEntries(Object.keys(PARTS).map(k=>[k,whole(plan.parts?.[k],PARTS[k].price.length)]));
+            load(ch,whole(plan.seed,1e6),whole(plan.ease,4),{together:true,guest,bikeId,parts});
+            fade.classList.remove('on');
+            await speak(ch.before,ch.title,`${ch.place}. ${ch.hour}.`);
+          }
+          if(!room) return;
+          view.mode='chase'; view.first=true; await ready();
+        },
+        /** Closing words and the reward. Resolves with a line for the lobby. */
+        async finish(plan,raw){
+          const index=whole(plan.index,CHAPTERS.length-1), ch=CHAPTERS[index], n=k=>Math.max(0,Math.min(1e6,Number(raw?.[k])||0));
+          const over={won:!!raw?.won,why:raw?.why,place:n('place'),time:n('time'),downs:n('downs'),falls:race.player.falls,style:n('style'),loot:n('loot'),goals:race.goalNow()};
+          losses[index]=over.won?0:(losses[index]??0)+1;
+          const pay=save.finish(index,over);
+          await speak(over.won?ch.after:ch.lost??[],over.won?'Chapter complete':'Not this time','');
+          const why={busted:'Busted by the police.',late:'Too late.',lost:'You lost them.',away:'They got away.',out:'You were last.'}[over.why]??missed(over)+'.';
+          return over.won?`${ch.title}: done! You each earned ₹${Math.round(pay.total).toLocaleString('en-IN')}.`:`${ch.title}: ${why} Try it again?`;
         },
         start(){
-          state='race'; last=performance.now(); hud.show(true); hud.was={}; input.show(true); audio.music('race');
+          state='race'; last=performance.now(); hud.show(true); hud.was={}; input.show(true); audio.music(view.theme.night?'night':'race');
         },
         stop(){
+          if(talk.on) talk.skip();
           state='menu'; ended=null; hud.count(''); hud.show(false); input.show(false); audio.hush(); audio.music('menu');
         }
       });
