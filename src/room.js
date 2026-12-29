@@ -2,6 +2,8 @@ import Peer from "peerjs";
 import { rtcConfig } from "./ice.js";
 import "./room.css";
 
+// Hands out short-lived relay credentials; its source is in relay/.
+const RELAY = "https://dragon-booster-relay.arunmallikarjun005.workers.dev";
 const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function randomCode() {
   return Array.from(
@@ -475,7 +477,7 @@ export function openRoom(game) {
         ),
       20000,
     );
-    const config = await rtcConfig(import.meta.env.VITE_ICE_ENDPOINT);
+    const config = await rtcConfig(import.meta.env.VITE_ICE_ENDPOINT || RELAY);
     if (done) return;
     peer = new Peer("db6-" + (host ? code : "guest-" + randomCode()), {
       secure: true,

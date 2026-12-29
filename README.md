@@ -90,11 +90,11 @@ PeerJS Cloud handles discovery. Game inputs and voice travel over WebRTC. Intern
 
 The published game uses PeerJS Cloud for room discovery, STUN to find a direct route, and WebRTC for voice and game traffic. A direct connection can work across countries. Some mobile, campus and corporate networks require a TURN relay. Voice is independent of distance between bikes. When the other rider's audio plays, the game lowers its own volume.
 
-Out of the box the game falls back on the shared relays that PeerJS offers in Europe and the US. They are best effort. For dependable play, set up your own.
+The published game uses its own relay, described below. If that is unavailable, it falls back on the shared relays that PeerJS offers in Europe and the US, which are best effort.
 
 ### Voice relay
 
-`relay/` is a small Cloudflare Worker that issues six-hour TURN credentials, so that the permanent key never reaches the browser. Cloudflare routes each player to a nearby location.
+`relay/` is a small Cloudflare Worker that issues six-hour TURN credentials, so that the permanent key never reaches the browser. Cloudflare routes each player to a nearby location. The address of the deployed one is `RELAY` in `src/room.js`. To set up another:
 
 1. In the Cloudflare dashboard, open Realtime, then TURN, and create a TURN key. Keep its ID and token.
 2. In `relay/`, run `npx wrangler deploy`, then `npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put TURN_KEY_TOKEN`.
