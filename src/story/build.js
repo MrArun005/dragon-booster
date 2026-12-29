@@ -12,5 +12,17 @@ export function buildRace(ch, { bikeId = 'bolt', parts = {}, seed = 0, ease = 0 
   for (let i = 0, n = goal.target ? Math.max(1, ch.field - e) : ch.field; i < n; i++) { const f = names[i], b = BIKES[Math.floor(r() * 3)]; field.push(makeRider({ name: f.name, look: f.look, bike: { ...b, paint: f.look.trim }, hp: (60 + r() * 25) * soft, pace: (ch.pace + (r() - 0.5) * 5) * slow, fight: ch.fight * (0.6 + r() * 0.8) * calm, weapon: i < ch.armed ? (r() < 0.6 ? 'club' : 'chain') : null })); }
   for (const x of ch.rivals ?? []) { const c = CAST[x.who], b = bike(x.bike); (x.ahead ? front : field).push(makeRider({ who: x.who, name: c.name, look: c.look, bike: { ...b, top: Math.max(b.top, x.pace * 1.2), paint: c.look.trim }, hp: x.hp * soft, pace: x.pace * slow, fight: x.fight * calm, weapon: x.weapon ?? null, tether: x.tether, waits: x.ahead, rage: x.rage })); }
   const player = makeRider({ who: 'ari', name: 'You', human: true, look: CAST.ari.look, bike: mine, fight: 0.75 });
+  if (ch.duel) {
+    const guest=makeRider({name:'Blue',human:true,look:CAST.mina.look,bike:{...mine,paint:0x168cff}});
+    const race=new Race({track:new Track(ch),player,rivals:[guest],traffic:0,goal,ramps:490});
+    player.name='Red';
+    player.s=guest.s;
+    player.rush=guest.rush=60;
+    race.gates=[];
+    race.duel=true;
+    race.rank();
+    if(ch.guest) race.player=guest;
+    return race;
+  }
   return new Race({ track: new Track(ch), player, rivals: [...front, ...field], traffic: Math.round(ch.traffic * (1 - (goal.style ? 0.07 : 0.14) * e)), cows: ch.cows, cops: ch.cops ?? [], goal, seed: ch.seed + seed, ramps: ch.ramps ?? 950, items: true, cop: () => ({ name: 'Police', look: CAST.cop.look, bike: { ...bike('marut'), top: 80, paint: 0xf4f4f4 }, hp: 70, pace: 60, weapon: 'club' }) });
 }

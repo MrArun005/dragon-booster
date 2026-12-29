@@ -1,3 +1,5 @@
+import {openRoom} from './room.js';
+let room;
 import {kit as riders} from './render/people.js';
 import {kit as crowd} from './render/folk.js';
 import {preloadSound} from './recordings.js';
@@ -60,7 +62,7 @@ function events() {
     if (e.type === 'bank' && e.pay >= 50) { hud.pop(`STYLE <em>+₹${e.pay}</em>`); audio.play('cash'); } if (e.type === 'dropped' && e.pay >= 50) hud.pop('CHAIN LOST'); if (e.type === 'launch' && mine) { audio.play('rush'); buzz(30); }
     if (e.type === 'out') { hud.pop(`<em>${e.r.name.toUpperCase()}</em> IS OUT. ${e.left} LEFT`); audio.play('good'); }
     if (e.type === 'steal') { if (mine) { hud.pop(`YOU TOOK THE <em>${e.weapon.toUpperCase()}</em>`); line('steal'); } else if (e.o === p) hud.pop('THEY TOOK IT!'); } if (e.type === 'siren') line('siren'); if (e.type === 'lost') line('lost');
-    if (e.type === 'over') { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY', out: 'YOU WERE LAST' }[e.why] ?? missed(e).toUpperCase()); }
+    if (e.type === 'over' && !room) { ended = { ...e, wait: e.why === 'finish' ? 4.2 : 2.6 }; audio.play(e.won ? 'good' : 'bad'); hud.pop(e.won ? 'DONE!' : { busted: 'BUSTED', late: 'TOO LATE', lost: 'THEY ARE GONE', away: 'THEY GOT AWAY', out: 'YOU WERE LAST' }[e.why] ?? missed(e).toUpperCase()); }
   } race.events.length = 0; for (const t of chapter.talk ?? []) if (typeof t[0] === 'number' && !talked.has(t) && race.running && race.progress >= t[0]) line(t[0]);
   const tip = remind(race, talked); if (tip) hud.radio(...tip, true);
 }
@@ -70,7 +72,7 @@ renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
 let last = performance.now(), rushed = false;
 function frame(now) {
   requestAnimationFrame(frame); const ms = Math.max(0, now - last), real = Math.min(0.1, ms / 1000); last = now; if (!view || state === 'pause' || state === 'load' || document.hidden) return; if (state === 'race') watch(ms);
-  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = real * slow; race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; view.update(dt, real); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
+  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = room ? real : real * slow; if(room) room.tick(race,dt,input.read(real)); else race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; view.update(dt, real); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
   else { view.speechIndex=talk.n; view.talking = talk.on && talk.n < talk.text.length; view.update(real, real); audio.ride(race, true, view.theme); }
 }
 
@@ -79,7 +81,7 @@ let settle = null; const finish = (o) => settle?.(o);
 async function intro(ch) { const e = document.createElement('div'); e.id = 'intro'; e.innerHTML = '<div><h2></h2><p></p></div>'; e.querySelector('h2').textContent = ch.title; e.querySelector('p').textContent = `${ch.place}. ${ch.hour}.`; document.body.append(e); view.mode = 'intro'; view.introT = 0; view.shotN = -1; state = 'intro'; audio.music(view.theme.night ? 'night' : 'race'); await new Promise((ok) => { const t0 = performance.now(), go = () => { removeEventListener('keydown', key); removeEventListener('pointerdown', key); clearInterval(i); ok(); }, key = () => { if (performance.now() - t0 > 350) go(); }, i = setInterval(() => { if (view.introT > 5.2) go(); }, 30); addEventListener('keydown', key); addEventListener('pointerdown', key); }); e.classList.add('off'); setTimeout(() => e.remove(), 400); }
 /** One go at a race. Resolves with how it went, or 'again' / 'garage' from the pause page. */
 async function run(ch, seed, ease = 0) { load(ch, seed, ease); view.mode = 'chase'; view.first = true; if (!seed && !bot || q.has('intro')) await intro(ch); view.mode = 'chase'; state = 'race'; hud.show(true); hud.was = {}; input.show(true); audio.music(view.theme.night ? 'night' : 'race'); const out = await new Promise((ok) => { settle = ok; }); settle = null; hud.show(false); input.show(false); state = 'menu'; audio.hush(); return out; }
-async function pause() { if (state !== 'race') return; state = 'pause'; input.show(false); audio.hush(); const c = await pages.pause(chapter.id === "endless"); if (c === 'on') { state = 'race'; input.show(true); last = performance.now(); } else settle?.(c); }
+async function pause() { if(room) return; if (state !== 'race') return; state = 'pause'; input.show(false); audio.hush(); const c = await pages.pause(chapter.id === "endless"); if (c === 'on') { state = 'race'; input.show(true); last = performance.now(); } else settle?.(c); }
 addEventListener('keydown', (e) => { audio.wake(); if (talk.on) { if (e.repeat) return; if (e.code === 'Escape') talk.skip(); else if (['Space', 'Enter', 'KeyJ'].includes(e.code)) { e.preventDefault(); talk.next(); } return; } if (e.code === 'KeyP' || e.code === 'Escape') pause(); if (e.code === 'KeyM') { save.data.sound = !audio.on; audio.set(save.data.sound); save.write(); } });
 input.onPause = pause; if (phone) addEventListener('click', (e) => { if (e.target.closest?.('.go, .now, [data-go]')) input.wide(); }); addEventListener('pointerdown', () => audio.wake()); document.addEventListener('visibilitychange', () => { if (document.hidden) { if(!bot)pause(); audio.x?.suspend(); } else audio.x?.resume(); });
 
@@ -201,13 +203,35 @@ async function finishBoot(){
   boot.animate([{opacity:1},{opacity:0}],{duration:260}).finished.then(()=>boot.remove());
 }
 async function main() {
+  let createRoom=/^#host(-[A-HJ-NP-Z2-9]{8})?$/.test(location.hash);
   preloadSound(save.data.bike);
   await stage(2,'Preparing riders');riders();
   await stage(3,'Gathering spectators');crowd();
   await stage(4,'Building the route');
   requestAnimationFrame(frame); const only = q.get('chapter'); if (only !== null) { save.store = null; load(CHAPTERS[+only]); await finishBoot(); for (;;) await run(CHAPTERS[+only], 0); }
   for (;;) {
-    load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { await finishBoot(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = await pages.title(save); audio.wake(); audio.music('menu');
+    load(CHAPTERS[Math.min(save.data.chapter, CHAPTERS.length - 1)]); view.mode = 'talk'; view.star = null; state = 'menu'; if (!warm) { await finishBoot(); warm = true; } fade.classList.remove('on'); audio.music('menu'); const c = createRoom ? "room" : await pages.title(save); audio.wake(); audio.music('menu');
+    if(c==='room'){
+      room=openRoom({
+        voice: active=>audio.voice(active),
+        prepare(guest){
+          load({...CHAPTERS[0],duel:true,guest,loan:'bolt',title:'Ocean Drive',length:1600,goal:{place:1},field:0,rivals:[],talk:[]});
+          room.setRace(race); view.mode='chase'; view.first=true;
+        },
+        start(){
+          state='race'; last=performance.now(); hud.show(true); hud.was={}; input.show(true); audio.music('race');
+        },
+        stop(){
+          state='menu'; ended=null; hud.count(''); hud.show(false); input.show(false); audio.hush(); audio.music('menu');
+        }
+      });
+      if(createRoom){
+        createRoom=false;
+        const address=location.href.split('#')[0];
+        document.querySelector('#duel #create').click(); history.replaceState(null,'',address);
+      }
+      await room.closed; room=null; continue;
+    }
     if (c === 'endless') { await endless(); continue; }
     if (c === 'new') { if (await pages.sure() !== 'yes') continue; save.reset(); } if (c === 'free') { await black(() => {}, 'Quick race'); await free(); continue; } if (c === 'play' && save.data.chapter === 0) await play(0);
     await garage(c==='garage'?'Bikes':'Campaign');

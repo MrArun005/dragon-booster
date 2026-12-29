@@ -77,3 +77,17 @@ Open Garage → Bikes and select **Rev engine** to compare the eight synthesized
 ### V5
 
 Each bike has a dedicated [field recording](public/recordings.md), pitched with engine speed and layered with synthesized mechanical effects. Open Sound mix on the title screen, in the garage or during pause. V5 saves to `bike-rush.5`, importing older progress on first use. Play in landscape on a WebGL 2 phone.
+
+## Multiplayer and voice
+
+Open the standalone HTML in Chrome on each computer. Choose Multiplayer and create or join with the eight-character code. Share it only with the other rider. Red hosts and starts the race. Blue joins. Both ride stock Bolts with 60 boost on a 1.6 km Ocean Drive sprint. First across wins. Keep both tabs active during play. The host can start a rematch. Multiplayer leaves campaign progress alone.
+
+Join voice requests microphone access. Each rider can mute independently. Leave room ends both the race and voice. For hosted builds, use HTTPS or localhost for microphone access.
+
+PeerJS Cloud handles discovery. Game inputs and voice travel over WebRTC. Internet is required and restrictive networks may prevent a direct connection. No dedicated relay or persistent room server is included. Open the standalone file with #host appended to its URL to immediately create a fresh room.
+
+### Connecting across networks
+
+The published game uses PeerJS Cloud for room discovery, STUN to find a direct route, and WebRTC for voice and game traffic. A direct connection can work across countries. Some mobile, campus and corporate networks require a TURN relay. Without one, those players may see a timeout. Voice is independent of distance between bikes. When the other rider's audio plays, the game lowers its own volume.
+
+For optional relay support, set the GitHub Actions repository variable VITE_ICE_ENDPOINT to a public HTTPS endpoint and rebuild Pages. The endpoint should allow the Pages origin and return a JSON iceServers array of TURN entries with urls, username and credential. Issue short-lived credentials server-side and rate-limit requests. The endpoint URL appears in public JavaScript. Never put a permanent key in that URL or the repository.

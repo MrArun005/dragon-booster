@@ -15,7 +15,7 @@ export class Audio {
   }
   /** Browsers only allow sound after a press. */
   wake() {
-    if (this.x) { this.x.resume?.(); return; } const X = this.x = new (window.AudioContext || window.webkitAudioContext)(), g = this.master = X.createGain(); g.gain.value = this.on ? 0.8 : 0; const lim = X.createDynamicsCompressor(); lim.threshold.value = -12; g.connect(lim); lim.connect(X.destination);
+    if (this.x) { this.x.resume?.(); return; } const X = this.x = new (window.AudioContext || window.webkitAudioContext)(), g = this.master = X.createGain(); g.gain.value = this.on ? this.gameLevel : 0; const lim = X.createDynamicsCompressor(); lim.threshold.value = -12; g.connect(lim); lim.connect(X.destination);
     const n = this.noise = X.createBuffer(1, X.sampleRate * 2, X.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.buses={};
     for(const [key,value] of Object.entries(this.levels)){
@@ -25,7 +25,12 @@ export class Audio {
     this.recordings=new Recordings(X);this.road=new RoadSound(this);
      this.tune = X.createGain(); this.tune.gain.value = 0.34; this.tune.connect(this.buses.Music); this.eng = new Motor(X,this.buses.Engines,this.noise,this.recordings); this.rival = new Motor(X,this.buses.Engines,this.noise,this.recordings); this.tyre=this.#hiss('bandpass',340,.75); this.wind = this.#hiss('bandpass', 700, 0.6); this.rain = this.#hiss('highpass', 2600, 0.3); this.siren = this.#siren();
   }
-  set(on) { this.on = on; if (this.x) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.x.currentTime, 0.05); }
+  get gameLevel() { return this.listening ? 0.28 : 0.8; }
+  voice(active) {
+    this.listening = active;
+    if (this.x) this.master.gain.setTargetAtTime(this.on ? this.gameLevel : 0, this.x.currentTime, 0.08);
+  }
+  set(on) { this.on = on; if (this.x) this.master.gain.setTargetAtTime(on ? this.gameLevel : 0, this.x.currentTime, 0.05); }
   rev() {
     this.wake();
     this.revAt=this.x.currentTime;

@@ -166,7 +166,7 @@ export class Race {
   #bump() {
     const R = this.riders; for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const a = R[i], b = R[j]; if (a.state !== 'ride' || b.state !== 'ride') continue; const ds = b.s - a.s, dd = b.d - a.d; if (Math.abs(a.alt - b.alt) > 1) continue;
     /* on dragon fire you go through people, not round them */
-    const h = a.human ? a : b.human ? b : null, o = h === a ? b : a; if (h?.rushing && o.safe <= 0 && this.time > (o.rammed ?? -9) && Math.abs(ds) < 2.1 && Math.abs(dd) < 1.05) { const side = Math.sign(o.d - h.d) || 1; o.rammed = this.time + 0.7; o.hp -= 45; o.push += side * 7; o.flinch = side; o.stun = 0.4; o.lastHitBy = h; o.lastHitT = this.time; this.#trick('ram'); this.say('hit', { r: h, o, kind: 'ram', side }); if (o.hp <= 0) this.fall(o, 'beaten'); continue; }
+    const h = this.duel ? (a.rushing === b.rushing ? null : a.rushing ? a : b) : a.human ? a : b.human ? b : null, o = h === a ? b : a; if (h?.rushing && o.safe <= 0 && this.time > (o.rammed ?? -9) && Math.abs(ds) < 2.1 && Math.abs(dd) < 1.05) { const side = Math.sign(o.d - h.d) || 1; o.rammed = this.time + 0.7; o.hp -= 45; o.push += side * 7; o.flinch = side; o.stun = 0.4; o.lastHitBy = h; o.lastHitT = this.time; this.#trick('ram'); this.say('hit', { r: h, o, kind: 'ram', side }); if (o.hp <= 0) this.fall(o, 'beaten'); continue; }
     if (Math.abs(ds) < 1.8 && Math.abs(dd) < 0.72) { const n = Math.sign(dd) || 1, over = 0.72 - Math.abs(dd); a.d -= n * over / 2; b.d += n * over / 2; a.push -= n * 0.8; b.push += n * 0.8; } }
   }
 
@@ -198,6 +198,7 @@ export class Race {
   }
   #judge(dt) {
     const g = this.goal, p = this.player; if (this.over) return;
+    if (this.duel && this.order[0].doneT !== null) return this.#end(this.order[0] === p, "finish");
     if (g.time && this.time > g.time && p.doneT === null) return this.#end(false, 'late');
     if (g.chase && this.running) { const o = this.find(g.chase); this.far = Math.abs(o.s - p.s) > g.gap && this.time > 12 ? this.far + dt : 0; if (this.far > 7) return this.#end(false, 'lost'); }
     if (g.target) { const o = this.find(g.target); if (o.falls >= g.times) return this.#end(true, 'target'); if (o.doneT !== null) return this.#end(false, 'away'); }
@@ -213,7 +214,10 @@ export class Race {
     this.#traffic(dt);
     for (const r of this.riders) {
       if (r.state === 'out') continue; r.safe = Math.max(0, r.safe - dt); r.cool = Math.max(0, r.cool - dt); r.flinch = Math.abs(r.flinch) < 0.02 ? 0 : damp(r.flinch, 0, 7, dt);
-      if (r.human && input) Object.assign(r.ctl, input); else think(r, this, dt);
+      if (this.duel && r === this.riders[0]) {
+        Object.assign(r.ctl,this.blueInput);
+        this.blueInput.punch=this.blueInput.kick=false;
+      } else if (r.human && input) Object.assign(r.ctl, input); else think(r, this, dt);
       if (r.state === 'ride') { if (r.ctl.kick) this.strike(r, 'kick'); else if (r.ctl.punch) this.strike(r, 'punch'); this.#ride(r, dt); this.#fight(r, dt); if (this.running && (r.human || this.time - r.lastHitT > HELP.sore)) r.hp = Math.min(r.max, r.hp + (r.human ? 1.6 : 1) * dt); this.#touch(r); } else this.#down(r, dt);
       if (r.doneT === null && r.s >= this.track.finish && r.state === 'ride') { r.doneT = this.time; this.say('finish', { r }); }
       if (r.s > this.track.total - 60) r.s = this.track.total - 60;
