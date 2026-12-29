@@ -72,7 +72,7 @@ renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
 let last = performance.now(), rushed = false;
 function frame(now) {
   requestAnimationFrame(frame); const ms = Math.max(0, now - last), real = Math.min(0.1, ms / 1000); last = now; if (!view || state === 'pause' || state === 'load' || document.hidden) return; if (state === 'race') watch(ms);
-  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = room ? real : real * slow; if(room) room.tick(race,dt,input.read(real)); else race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; view.update(dt, real); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
+  if (state === 'race') { slowT = Math.max(0, slowT - real); slow = damp(slow, slowT > 0 ? 0.28 : 1, slowT > 0 ? 40 : 9, real); const dt = room ? room.tick(race,real,input.read(real)) : real * slow; if(!room) race.step(dt, bot ? null : input.read(real)); events(); if (race.player.rushing && !rushed) audio.play('rush'); rushed = race.player.rushing; const back = room?.glide(race); view.update(dt, real); back?.(); hud.update(race, real); input.ready(race.player.rush); audio.ride(race, false, view.theme); if (ended && (ended.wait -= real) < 0) { const o = ended; ended = null; finish(o); } }
   else { view.speechIndex=talk.n; view.talking = talk.on && talk.n < talk.text.length; view.update(real, real); audio.ride(race, true, view.theme); }
 }
 
@@ -218,7 +218,7 @@ async function main() {
         voice: active=>audio.voice(active),
         prepare(guest){
           load({...CHAPTERS[0],duel:true,guest,loan:'bolt',title:'Ocean Drive',length:1600,goal:{place:1},field:0,rivals:[],talk:[]});
-          room.setRace(race); view.mode='chase'; view.first=true;
+          view.mode='chase'; view.first=true;
         },
         start(){
           state='race'; last=performance.now(); hud.show(true); hud.was={}; input.show(true); audio.music('race');

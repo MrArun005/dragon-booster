@@ -1,5 +1,6 @@
 import Peer from "peerjs";
 import { rtcConfig } from "./ice.js";
+import { Playback, glide } from "./playback.js";
 import "./room.css";
 
 // Hands out short-lived relay credentials; its source is in relay/.
@@ -19,12 +20,17 @@ const neutral = () => ({
   kick: false,
   punch: false,
 });
+// Riders on different versions of the game cannot follow each other.
+const VERSION = 2;
+const OUTDATED = "One of you has an older version. Both refresh the page and make a new room.";
+// Both sides must compute with exactly the numbers that were sent.
+const short = (n) => Math.round(n * 1e4) / 1e4;
 function controls(value, prev = {}) {
   const axis = (n) => (Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0);
   return {
     gas: Math.max(0, axis(value.gas)),
     brake: Math.max(0, axis(value.brake)),
-    steer: axis(value.steer),
+    steer: short(axis(value.steer)),
     rush: !!value.rush,
     kick: !!(prev.kick || value.kick),
     punch: !!(prev.punch || value.punch),
@@ -72,6 +78,10 @@ export function openRoom(game) {
     racing = false,
     ready = false,
     other = neutral(),
+    mine = neutral(),
+    outbox = [],
+    unsent = 0,
+    play = new Playback(),
     resolve,
     code;
   const closed = new Promise((ok) => (resolve = ok));
@@ -339,6 +349,10 @@ export function openRoom(game) {
     ready = false;
     racing = true;
     other = neutral();
+    mine = neutral();
+    outbox = [];
+    unsent = 0;
+    play = new Playback();
     panel.classList.add("riding");
     game.start();
   }
@@ -356,7 +370,6 @@ export function openRoom(game) {
   }
   // One ordered channel carries the exact time steps and both sets of controls.
   // Only the host decides when the finish line was crossed.
-  let current;
   function advance(race, dt, red, blue) {
     race.blueInput = { ...blue };
     race.step(dt, red);
@@ -365,49 +378,74 @@ export function openRoom(game) {
     if (!m || done) return;
     if (host) {
       if (m.type === "ready" && ready) {
+        if (m.version !== VERSION) {
+          stop();
+          start.disabled = false;
+          notice.textContent = OUTDATED;
+          return;
+        }
         send({ type: "go" });
         begin();
       }
       if (m.type === "input" && racing) other = controls(m, other);
     } else {
       if (m.type === "prepare" && !racing && !ready) {
+        if (m.version !== VERSION) {
+          notice.textContent = OUTDATED;
+          return;
+        }
         ready = true;
         game.prepare(true);
-        send({ type: "ready" });
+        send({ type: "ready", version: VERSION });
       }
       if (m.type === "go" && ready) begin();
-      if (
-        m.type === "step" &&
-        racing &&
-        m.red &&
-        m.blue &&
-        Number.isFinite(m.dt)
-      )
-        advance(
-          current,
-          Math.max(0, Math.min(0.1, m.dt)),
-          controls(m.red),
-          controls(m.blue),
-        );
+      if (m.type === "steps" && racing && Array.isArray(m.steps))
+        for (const step of m.steps)
+          if (step?.red && step.blue && step.dt > 0 && step.dt <= 0.1)
+            play.push({
+              dt: step.dt,
+              red: controls(step.red),
+              blue: controls(step.blue),
+            });
       if (m.type === "result" && racing && Number.isFinite(m.time))
         result(m.red, m.time);
     }
   }
-  function tick(race, dt, input) {
-    if (!racing) return;
+  // Thirty messages a second are enough, and a phone's network copes better.
+  const PACE = 0.03;
+  /** One frame. Returns how much race time it showed. */
+  function tick(race, real, input) {
+    if (!racing) return real;
+    unsent += real;
     if (!host) {
-      send({ type: "input", ...input });
-      return;
+      mine = controls(input, mine);
+      if (unsent >= PACE || mine.punch || mine.kick) {
+        send({ type: "input", ...mine });
+        mine = neutral();
+        unsent = 0;
+      }
+      return play.advance(real, (step) =>
+        advance(race, step.dt, step.red, step.blue),
+      );
     }
-    send({ type: "step", dt, red: input, blue: other });
-    advance(race, dt, input, other);
+    const dt = short(real),
+      red = controls(input);
+    if (!dt) return 0;
+    outbox.push({ dt, red, blue: { ...other } });
+    advance(race, dt, red, other);
     other.kick = other.punch = false;
+    if (unsent >= PACE || race.over) {
+      send({ type: "steps", steps: outbox });
+      outbox = [];
+      unsent = 0;
+    }
     if (race.over) {
       const red = race.order[0] === race.player,
         time = race.over.time;
       send({ type: "result", red, time });
       result(red, time);
     }
+    return dt;
   }
   start.onclick = () => {
     if (!host || !link?.open || ready || racing) return;
@@ -415,7 +453,7 @@ export function openRoom(game) {
     ready = true;
     notice.textContent = "Getting both bikes ready…";
     game.prepare(false);
-    send({ type: "prepare" });
+    send({ type: "prepare", version: VERSION });
   };
   function connect(c) {
     if (!c || done) return;
@@ -545,13 +583,12 @@ export function openRoom(game) {
   return {
     closed,
     tick,
+    /** Smooths the guest's picture. Call the answer once it is drawn. */
+    glide: (race) => glide(race, racing && !host ? play.left : 0),
     // The friend still taps Join: phones allow sound only after a tap.
     invite(value) {
       el("input").value = value;
       notice.textContent = "Your friend invited you. Tap Join, then allow the microphone to talk.";
-    },
-    setRace(r) {
-      current = r;
     },
   };
 }
