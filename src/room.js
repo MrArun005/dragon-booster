@@ -68,7 +68,7 @@ export function openRoom(game) {
  <form><input aria-label="Room code" placeholder="Room code" maxlength="8" autocomplete="off" spellcheck="false"><button>Join</button></form></div>
  <div id="ticket" hidden><button id="code"></button><p id="copy">Tap the code to copy</p></div>
  <p id="notice" role="status">Open this game on both devices and share a room code.</p>
- <button id="start" hidden>Start race</button>
+ <button id="retry" hidden>Retry join</button> <button id="start" hidden>Start race</button>
  </article>
  <footer><button id="mic" hidden>Join voice</button><span id="voice"></span><button id="listen" hidden>Hear rider</button><button id="exit">Back</button></footer>
  <audio autoplay playsinline></audio>`;
@@ -86,6 +86,11 @@ export function openRoom(game) {
     outgoing,
     incoming,
     timeout,
+    retryTimer,
+    signalTimer,
+    graceTimer,
+    retries = 0,
+    registered = false,
     done = false,
     racing = false,
     ready = false,
@@ -106,6 +111,10 @@ export function openRoom(game) {
   function close(message) {
     if (done) return;
     done = true;
+    clearTimeout(retryTimer);
+    clearTimeout(signalTimer);
+    clearTimeout(graceTimer);
+    el("#retry").hidden = true;
     game.voice(false);
     document.title = originalTitle;
     clearTimeout(timeout);
@@ -133,8 +142,82 @@ export function openRoom(game) {
   }
   window.addEventListener("pagehide", leave);
   el("#exit").onclick = leave;
-  const lost = () =>
-    close("Connection closed. Create a new room to race again.");
+  // A room owns its signaling identity independently of the current guest.
+  function release() {
+    clearTimeout(timeout);
+    clearTimeout(graceTimer);
+    const previous = link;
+    link = null;
+    previous?.close();
+    stop();
+    game.voice(false);
+    const calls = [incoming, outgoing];
+    incoming = outgoing = null;
+    calls.forEach((call) => call?.close());
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+    remote.srcObject = null;
+    mic.hidden = start.hidden = el("#listen").hidden = true;
+    mic.textContent = "Join voice";
+    voice.textContent = "";
+    start.disabled = false;
+    start.textContent = "Start race";
+  }
+  function lost(c, reason) {
+    if (done || c !== link) return;
+    const joined = c.open || !mic.hidden;
+    release();
+    if (host) {
+      notice.textContent = joined
+        ? "Rider disconnected. They can rejoin with this code."
+        : "Join failed. Keep this room open while your friend retries.";
+      return;
+    }
+    if (reason !== "busy" && retries < 2) {
+      retries++;
+      notice.textContent =
+        "Reconnecting to " + code + " · Attempt " + retries + " of 2";
+      retryTimer = setTimeout(join, 1200 * retries);
+    } else {
+      notice.textContent =
+        reason === "busy"
+          ? "Room full. Wait for the other rider to leave."
+          : reason === "missing"
+            ? "Room unavailable. Check the host’s code."
+            : "Couldn’t connect directly. Try a mobile hotspot on one device, then retry.";
+      el("#retry").hidden = false;
+    }
+  }
+  function join() {
+    if (done || link || host) return;
+    clearTimeout(retryTimer);
+    el("#retry").hidden = true;
+    if (!peer.open) {
+      notice.textContent = "Waiting for the room service…";
+      reconnect();
+      return;
+    }
+    connect(
+      peer.connect("db6-" + code, { reliable: true, serialization: "json" }),
+    );
+  }
+  el("#retry").onclick = () => {
+    retries = 0;
+    notice.textContent = "Connecting…";
+    join();
+  };
+  function reconnect() {
+    clearTimeout(signalTimer);
+    if (done || !registered || peer.open) return;
+    signalTimer = setTimeout(() => {
+      if (done || peer.open) return;
+      if (peer.destroyed) return close("Room service unavailable. Try again.");
+      if (peer.disconnected) peer.reconnect();
+      reconnect();
+    }, 2500);
+  }
+  window.addEventListener("online", reconnect);
+  closed.then(() => window.removeEventListener("online", reconnect));
   function broadcast() {
     if (!stream || !link?.open || outgoing || done) return;
     const call = (outgoing = peer.call(link.peer, stream));
@@ -158,6 +241,7 @@ export function openRoom(game) {
       voice.textContent = track.enabled ? "Mic on" : "Muted";
       return;
     }
+    const requestLink = link;
     mic.disabled = true;
     try {
       const s = await navigator.mediaDevices.getUserMedia({
@@ -170,7 +254,7 @@ export function openRoom(game) {
         },
         video: false,
       });
-      if (done) {
+      if (done || !link?.open || link !== requestLink) {
         s.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -212,10 +296,12 @@ export function openRoom(game) {
     }
     incoming = call;
     call.on("stream", (s) => {
+      if (done || incoming !== call) return;
       remote.srcObject = s;
       listen();
     });
     call.on("close", () => {
+      if (incoming !== call) return;
       incoming = null;
       game.voice(false);
       remote.srcObject = null;
@@ -305,15 +391,37 @@ export function openRoom(game) {
     send({ type: "prepare" });
   };
   function connect(c) {
-    if (link || done) {
-      c.on("open", () => c.close());
+    if (!c || done) return;
+    if (link && !link.open && link.peer === c.peer) release();
+    if (link) {
+      c.on("open", () => {
+        c.send({ type: "busy" });
+        setTimeout(() => c.close(), 800);
+      });
       return;
     }
+    clearTimeout(timeout);
     link = c;
-    c.on("error", lost);
-    c.on("close", lost);
-    c.on("data", read);
+    if (host) notice.textContent = "A rider is connecting…";
+    timeout = setTimeout(() => lost(c), 16000);
+    c.on("error", () => lost(c));
+    c.on("close", () => lost(c));
+    c.on("iceStateChanged", (state) => {
+      if (done || c !== link) return;
+      if (state === "disconnected") {
+        clearTimeout(graceTimer);
+        graceTimer = setTimeout(() => lost(c), 10000);
+      } else if (state === "connected" || state === "completed")
+        clearTimeout(graceTimer);
+    });
+    c.on("data", (msg) => {
+      if (done || c !== link) return;
+      if (!host && msg?.type === "busy") return lost(c, "busy");
+      read(msg);
+    });
     c.on("open", () => {
+      if (done || c !== link) return c.close();
+      retries = 0;
       clearTimeout(timeout);
       mic.hidden = false;
       notice.textContent = host
@@ -347,27 +455,37 @@ export function openRoom(game) {
       secure: true,
       config,
     });
-    peer.on("error", (e) =>
-      close(
-        e.type === "peer-unavailable"
-          ? "Room unavailable. Check the code and ask the host to keep the room open."
-          : "Could not connect. Check your internet connection and try again.",
-      ),
-    );
+    peer.on("error", (e) => {
+      if (done) return;
+      if (!registered || e.type === "unavailable-id")
+        return close("Could not register this room. Try again.");
+      // PeerJS also reports errors from individual media and rejected connections.
+      // Never destroy a healthy race because a separate connection failed.
+      if (e.type === "peer-unavailable" && !host && link && !link.open)
+        return lost(link, "missing");
+      if (
+        ["network", "socket-error", "socket-closed", "disconnected"].includes(
+          e.type,
+        )
+      ) {
+        if (!link?.open)
+          notice.textContent = "Reconnecting to the room service…";
+        setTimeout(reconnect, 100);
+      }
+    });
+    peer.on("disconnected", reconnect);
     peer.on("call", receive);
     peer.on("connection", (c) => {
       if (host) connect(c);
       else c.close();
     });
     peer.on("open", () => {
-      if (!host)
-        return connect(
-          peer.connect("db6-" + code, {
-            reliable: true,
-            serialization: "json",
-          }),
-        );
+      if (done) return;
+      registered = true;
+      clearTimeout(signalTimer);
+      if (link) return;
       clearTimeout(timeout);
+      if (!host) return join();
       el("#ticket").hidden = false;
       el("#code").textContent = code;
       document.title = "Dragon Booster · Room " + code;

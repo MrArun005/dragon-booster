@@ -91,3 +91,7 @@ PeerJS Cloud handles discovery. Game inputs and voice travel over WebRTC. Intern
 The published game uses PeerJS Cloud for room discovery, STUN to find a direct route, and WebRTC for voice and game traffic. A direct connection can work across countries. Some mobile, campus and corporate networks require a TURN relay. Without one, those players may see a timeout. Voice is independent of distance between bikes. When the other rider's audio plays, the game lowers its own volume.
 
 For optional relay support, set the GitHub Actions repository variable VITE_ICE_ENDPOINT to a public HTTPS endpoint and rebuild Pages. The endpoint should allow the Pages origin and return a JSON iceServers array of TURN entries with urls, username and credential. Issue short-lived credentials server-side and rate-limit requests. The endpoint URL appears in public JavaScript. Never put a permanent key in that URL or the repository.
+
+If a join fails, the guest retries twice automatically. The host keeps the same code. A lost game connection returns both riders to the lobby and releases the microphones. Join voice again after reconnecting.
+
+To check recovery, interrupt the first guest connection during negotiation, restore connectivity and verify that both browsers show 2 / 2 with the original code. Start a race, leave as guest, then rejoin with that code. Neither a failed voice call nor a third rider should displace the connected pair.
