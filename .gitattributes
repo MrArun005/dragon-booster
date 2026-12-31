@@ -1,1 +1,3 @@
 * text=auto eol=lf
+public/redline/** -text
+public/race/*.mp4 -text

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1118" />
+    <title>Redline — Alpine Pass</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="./assets/index-CSnEeTWa.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-PO8eBwFZ.css">
+  </head>
+  <body>
+    <canvas id="weather"></canvas>
+    <div id="home">
+      <header>
+        <div id="logo">
+          <svg viewBox="0 0 66 36">
+            <path
+              fill="currentColor"
+              d="M16 2H58L63 8L57 20L43 23L53 34H35L22 17H43L46 11H11ZM9 16H21L12 34H0Z"
+            /></svg
+          >REDLINE
+        </div>
+        <nav>
+          <button data-icon="sound" id="sound" aria-label="Sound"></button
+          ><button
+            data-icon="settings"
+            id="settings"
+            aria-label="Settings"
+          ></button
+          ><button data-icon="full" id="full" aria-label="Fullscreen"></button>
+        </nav>
+      </header>
+      <main>
+        <div class="country"><b>✚</b> PORSCHE 911 GT3 R</div>
+        <h1>ALPINE PASS</h1>
+        <div id="meta">
+          <button id="conditions" aria-label="Change weather"></button>
+          <i></i> 2.15 km <i></i><span id="laps">3 laps</span>
+        </div>
+        <div id="selector">
+          <button data-icon="left" id="prev" aria-label="Previous mode"></button
+          ><span id="mode">Grand Prix</span
+          ><button data-icon="right" id="next" aria-label="Next mode"></button>
+        </div>
+        <button id="start" class="primary">
+          Start race <span data-icon="arrow"></span>
+        </button>
+        <button id="friend"><span data-icon="friend"></span>Race a friend</button>
+      </main>
+      <div id="best">
+        <span data-icon="watch"></span>PERSONAL BEST
+        <strong id="pb">–:––.–––</strong>
+      </div>
+    </div>
+    <section hidden id="hud">
+      <div class="stats">
+        <div id="rank"></div>
+        <div id="lap"></div>
+        <div id="timer"></div>
+      </div>
+      <nav>
+        <button id="camera" data-icon="camera" aria-label="Camera"></button
+        ><button id="pause" data-icon="pause" aria-label="Pause"></button>
+      </nav>
+      <canvas id="map" width="360" height="320"></canvas>
+      <div id="notice"></div>
+      <div id="count"></div>
+      <div id="steer">
+        <button data-icon="left" id="left" aria-label="Steer left"></button
+        ><button data-icon="right" id="right" aria-label="Steer right"></button>
+      </div>
+      <div id="speed">
+        <b>0</b><strong>1</strong><small>KM/H</small>
+        <div><i></i></div>
+      </div>
+      <div id="pedals">
+        <button id="brake">BRAKE</button><button id="gas">GAS</button>
+      </div>
+      <div id="shift">
+        <button id="down">−</button><button id="up">+</button>
+      </div>
+    </section>
+    <div hidden id="overlay"><article></article></div>
+    <div hidden id="replay">
+      <span>● &nbsp; REPLAY</span><button id="shot">Change camera</button
+      ><button id="exit">Exit replay</button>
+    </div>
+    <div id="load"><b>REDLINE</b><span>Preparing Alpine Pass</span></div>
+    <div id="turn">Rotate your phone to race</div>
+  </body>
+</html>
